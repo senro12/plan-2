@@ -150,13 +150,13 @@
       <button class="btn primary" id="add-plan">＋ 添加方案</button>
       <button class="btn" id="add-type">＋ 添加内容类型</button>
       <button class="btn" id="btn-pinmode">📌 批量固定</button>
-      <span class="hint" id="top-hint">先填方案总数，再拆分各内容类型数量</span>
+      <span class="hint"></span>
     </div>
     <table id="top-table"></table>
   </div>
 
   <div class="section">
-    <div class="sec-title">内容填充</div>
+    <div class="sec-title">内容填充<span class="hint" id="fill-hint"></span></div>
     <div id="fill-area"></div>
   </div>
 </div>
@@ -279,8 +279,11 @@ function fillPlanGrid(p, typeList){
   const preCnt = {};
   for(const key of Object.keys(fixedKeys)){
     const [r, c] = key.split('-').map(Number);
-    const id = p.grid && p.grid[r] ? p.grid[r][c] : null;
-    if(id && known.has(id) && !pinned[r][c]){
+    // pins 存的是固定时的内容（类型 id）；旧格式（非字符串）回退为当前格内容
+    let id = fixedKeys[key];
+    if(typeof id !== 'string' || !known.has(id))
+      id = p.grid && p.grid[r] ? p.grid[r][c] : null;
+    if(id && known.has(id) && !pinned[r][c] && !preColSet[c].has(id)){
       pre[r][c] = id; pinned[r][c] = true;
       preColSet[c].add(id);
       preCnt[id] = (preCnt[id] || 0) + 1;
@@ -401,78 +404,12 @@ function fillPlanGrid(p, typeList){
   return { placed: bestPlaced, need: total };
 }
 
-/* ---------- 智能对调（数量不变；只固定点击格，且不移动已固定格） ---------- */
-function smartSwap(p, r, c, target){
-  const g = p.grid;
-  const cur = g[r][c];
-  if(!cur || cur === target) return true;
-
-  const isPinned = (rr, cc) =>
-    !!((p.pins && p.pins[rr + '-' + cc]) || (p.marks && p.marks[rr + '-' + cc]));
-  const colHas = (cc, id) => {
-    for(let rr = 0; rr < ROWS; rr++) if(g[rr][cc] === id) return true;
-    return false;
-  };
-  const colCntOf = (cc, id) => {
-    let k = 0;
-    for(let rr = 0; rr < ROWS; rr++) if(g[rr][cc] === id) k++;
-    return k;
-  };
-
-  const attempt = () => {
-    // 1) 同列有未固定的 target：直接对调（列集合不变）
-    for(let rr = 0; rr < ROWS; rr++){
-      if(rr !== r && g[rr][c] === target && !isPinned(rr, c)){
-        g[rr][c] = cur; g[r][c] = target; return true;
-      }
-    }
-    // 未固定的 target 所在格
-    const targets = [];
-    for(let rr = 0; rr < ROWS; rr++)
-      for(let cc = 0; cc < COLS; cc++)
-        if(g[rr][cc] === target && !isPinned(rr, cc)) targets.push([rr, cc]);
-    // 2) target 格所在列不含 cur、且本列不含 target（含固定格）：直接对调
-    for(const [rr, cc] of targets){
-      if(!colHas(cc, cur) && !colHas(c, target)){
-        g[rr][cc] = cur; g[r][c] = target; return true;
-      }
-    }
-    // 3) 链式对调（全程不移动固定格）
-    for(const [rr, cc] of targets){
-      // target 列中的 cur 必须恰有一个且未固定（换出后不会残留）
-      if(colCntOf(cc, cur) !== 1) continue;
-      let xr = -1;
-      for(let i = 0; i < ROWS; i++)
-        if(g[i][cc] === cur && !isPinned(i, cc)){ xr = i; break; }
-      if(xr < 0) continue;
-      // 本列找一个未固定的异类格（或空格）换出
-      for(let yr = 0; yr < ROWS; yr++){
-        if(yr === r || isPinned(yr, c)) continue;
-        const y = g[yr][c];
-        if(y === cur || colHas(cc, y)) continue;
-        if(colHas(c, target)) continue;   // 本列（含固定格）已有 target，不能放入
-        g[yr][c] = cur;
-        g[xr][cc] = y;
-        g[r][c] = target;
-        g[rr][cc] = cur;
-        return true;
-      }
-    }
-    return false;
-  };
-
-  let done = attempt();
-  if(!done){
-    // 兜底：先固定点击格做整体重排（其他固定格不动），再试一次对调
-    p.pins = p.pins || {};
-    p.pins[r + '-' + c] = 1;
-    fillPlanGrid(p);
-    done = attempt();
-  }
-  // 仅固定用户点击的那一格
+/* ---------- 换内容 = 重排：设置格内容并固定，其余格子按规则重新分配 ---------- */
+function applyCellContent(p, r, c, target){
+  p.grid[r][c] = target;
   p.pins = p.pins || {};
-  p.pins[r + '-' + c] = 1;
-  return done;
+  p.pins[r + '-' + c] = target;
+  fillPlanGrid(p);
 }
 
 /* ---------- 上表渲染 ---------- */
@@ -481,6 +418,48 @@ function planRemaining(p){
   let sum = 0;
   for(const t of state.types) sum += Math.max(0, parseInt(p.counts[t.id], 10) || 0);
   return { total, sum, left: total - sum };
+}
+
+/* ---------- 固定内容辅助：pins 存类型 id，旧格式（值1）回退为当前格内容 ---------- */
+function pinContentOf(p, key, known){
+  const v = (p.pins || {})[key];
+  const [r, c] = key.split('-').map(Number);
+  if(typeof v === 'string' && (!known || known.has(v))) return v;
+  return p.grid && p.grid[r] ? p.grid[r][c] : null;
+}
+function fixedCountOf(p, tid, excludeKey){
+  const known = new Set(state.types.map(t => t.id));
+  let n = 0;
+  for(const key of Object.keys(p.pins || {})){
+    if(key === excludeKey) continue;
+    if(pinContentOf(p, key, known) === tid) n++;
+  }
+  for(const key of Object.keys(p.marks || {})){
+    const [r, c] = key.split('-').map(Number);
+    if(p.grid && p.grid[r] && p.grid[r][c] === tid) n++;
+  }
+  return n;
+}
+// 固定/换内容前的规则冲突检查，返回提示文案或 null
+function pinConflict(p, r, c, tid){
+  const known = new Set(state.types.map(t => t.id));
+  if(!known.has(tid)) return '内容类型不存在';
+  const key = r + '-' + c;
+  for(const k2 of Object.keys(p.pins || {})){
+    if(k2 === key) continue;
+    const [r2, c2] = k2.split('-').map(Number);
+    if(c2 === c && pinContentOf(p, k2, known) === tid)
+      return `第${c + 1}列已有固定的「${typeName(tid)}」，同列不可重复`;
+  }
+  for(const k2 of Object.keys(p.marks || {})){
+    const [r2, c2] = k2.split('-').map(Number);
+    if(c2 === c && p.grid && p.grid[r2] && p.grid[r2][c2] === tid)
+      return `第${c + 1}列已有标记的「${typeName(tid)}」，同列不可重复`;
+  }
+  const alloc = Math.max(0, parseInt(p.counts[tid], 10) || 0);
+  if(fixedCountOf(p, tid, key) + 1 > alloc)
+    return `「${typeName(tid)}」分配数量为 ${alloc}，固定/标记数量已达上限，无法再固定`;
+  return null;
 }
 
 function renderTop(){
@@ -541,6 +520,13 @@ function renderFill(){
     if(total > MAX_TOTAL) warns.push(`总数超过 ${MAX_TOTAL} 格上限`);
     const over = state.types.filter(t => (parseInt(p.counts[t.id], 10) || 0) > MAX_PER_TYPE);
     for(const t of over) warns.push(`「${esc(t.name)}」超过 ${MAX_PER_TYPE} 个，同列不重复时无法全部填充`);
+    // 固定/标记内容超过其分配数量的警告
+    for(const t of state.types){
+      const alloc = parseInt(p.counts[t.id], 10) || 0;
+      if(alloc <= 0) continue;
+      const fixed = fixedCountOf(p, t.id, null);
+      if(fixed > alloc) warns.push(`「${esc(t.name)}」固定/标记 ${fixed} 格，超过其分配数量 ${alloc}，其余同类型格子将被重排`);
+    }
 
     let filled = 0;
     if(p.grid) for(const row of p.grid) for(const v of row) if(v) filled++;
@@ -649,8 +635,18 @@ document.getElementById('fill-area').addEventListener('click', e => {
     if(!p) return;
     p.pins = p.pins || {};
     const key = (+r) + '-' + (+c);
-    if(p.pins[key]) delete p.pins[key]; else p.pins[key] = 1;
-    renderFill(); save();
+    if(p.pins[key]){
+      delete p.pins[key];
+      fillPlanGrid(p); renderFill(); save();
+      showTopHint('已取消固定，其余格子已重新分配', true);
+      return;
+    }
+    const cur = p.grid[+r][+c];
+    const conflict = pinConflict(p, +r, +c, cur);
+    if(conflict){ showTopHint(conflict, false); return; }
+    p.pins[key] = cur;   // 固定内容而非位置：pin 记录类型 id
+    fillPlanGrid(p); renderFill(); save();
+    showTopHint(`已固定「${typeName(cur)}」（第${+r + 1}行第${+c + 1}列），其余格子已重新分配`, true);
     return;
   }
   if(markMode){
@@ -681,17 +677,31 @@ popup.addEventListener('click', e => {
   const un = e.target.closest('[data-unpin]');
   if(un && popupCell){
     const p = state.plans.find(x => x.id === popupCell.pid);
-    if(p && p.pins) delete p.pins[popupCell.r + '-' + popupCell.c];
-    renderFill(); save(); closePopup(); return;
+    if(p && p.pins){
+      const key = popupCell.r + '-' + popupCell.c;
+      delete p.pins[key];
+      fillPlanGrid(p); renderFill(); save();
+      showTopHint('已取消固定，其余格子已重新分配', true);
+    }
+    closePopup(); return;
   }
   const opt = e.target.closest('[data-swap]');
-  if(!opt || !popupCell) return;
-  const p = state.plans.find(x => x.id === popupCell.pid);
-  if(p){
-    smartSwap(p, popupCell.r, popupCell.c, opt.dataset.swap);
-    renderFill(); save();
+  if(opt && popupCell){
+    const p = state.plans.find(x => x.id === popupCell.pid);
+    if(p){
+      const { r, c } = popupCell;
+      const target = opt.dataset.swap;
+      const conflict = pinConflict(p, r, c, target);
+      if(conflict){
+        showTopHint(conflict, false);
+      }else{
+        applyCellContent(p, r, c, target);
+        renderFill(); save();
+        showTopHint(`已改为「${typeName(target)}」并重新分配其余格子`, true);
+      }
+    }
+    closePopup(); return;
   }
-  closePopup();
 });
 document.addEventListener('click', e => {
   if(popup.classList.contains('open') &&
@@ -804,6 +814,10 @@ document.getElementById('btn-pinmode').addEventListener('click', e => {
   document.getElementById('top-hint').textContent = pinMode
     ? '批量固定模式：点击格子=固定，点击已固定格=取消固定'
     : HINT_DEFAULT;
+  const fh = document.getElementById('fill-hint');
+  if(fh){ fh.textContent = pinMode
+    ? '批量固定模式：点击格子=固定，点击已固定格=取消固定'
+    : HINT_DEFAULT; }
 });
 
 // 清空（重置当前规划内容，规划名保留）
@@ -879,14 +893,17 @@ function openSetPopup(){
 }
 function closeSetPopup(){ setPopup.classList.remove('open'); }
 
+function setHintText(text, color){
+  for(const id of ['top-hint', 'fill-hint']){
+    const el = document.getElementById(id);
+    if(el){ el.textContent = text; el.style.color = color || ''; }
+  }
+}
 function showTopHint(text, ok){
-  const el = document.getElementById('top-hint');
-  el.textContent = text;
-  el.style.color = ok ? '#16a34a' : '#b91c1c';
+  setHintText(text, ok ? '#16a34a' : '#b91c1c');
   clearTimeout(showTopHint._t);
   showTopHint._t = setTimeout(() => {
-    el.textContent = pinMode ? '批量固定模式：点击格子=固定，点击已固定格=取消固定' : HINT_DEFAULT;
-    el.style.color = '';
+    setHintText(pinMode ? '批量固定模式：点击格子=固定，点击已固定格=取消固定' : HINT_DEFAULT, '');
   }, 3000);
 }
 function exportSet(){
@@ -998,13 +1015,19 @@ function sanitizeState(set){
     for(let r = 0; r < ROWS; r++)
       for(let c = 0; c < COLS; c++)
         if(p.grid[r][c] && !known.has(p.grid[r][c])){ p.grid[r][c] = null; stale = true; }
-    // 固定/特殊标记指向空格的清理
-    for(const box of [p.pins, p.marks]){
-      if(!box) continue;
-      for(const key of Object.keys(box)){
-        const [r, c] = key.split('-').map(Number);
-        if(!p.grid[r] || !p.grid[r][c]) delete box[key];
-      }
+    // pin 迁移：旧格式（值1）转为当前格内容；类型失效或无内容的 pin 清理
+    if(p.pins) for(const key of Object.keys(p.pins)){
+      const [r, c] = key.split('-').map(Number);
+      const v = p.pins[key];
+      if(typeof v === 'string' && known.has(v)) continue;   // 已是内容格式
+      const cellId = p.grid[r] ? p.grid[r][c] : null;
+      if(cellId && known.has(cellId)) p.pins[key] = cellId;
+      else delete p.pins[key];
+    }
+    // 特殊标记指向空格的清理
+    if(p.marks) for(const key of Object.keys(p.marks)){
+      const [r, c] = key.split('-').map(Number);
+      if(!p.grid[r] || !p.grid[r][c]) delete p.marks[key];
     }
     if(stale) fillPlanGrid(p, s.types);   // 数据含失效类型时按当前算法重排修复
   }
