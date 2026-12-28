@@ -969,6 +969,23 @@ document.getElementById('file-import').addEventListener('change', e => {
   e.target.value = '';
 });
 
+// 名称类可编辑文本（类型名/方案名/规划名）聚焦时全选：直接输入即可替换提示文本
+document.addEventListener('focusin', e => {
+  const el = e.target;
+  if(el.classList && (el.classList.contains('type-name') ||
+     el.classList.contains('editable') || el.id === 'set-name')){
+    setTimeout(() => {   // 等浏览器默认光标定位结束后再全选
+      if(document.activeElement === el){
+        const sel = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+    }, 0);
+  }
+});
+
 /* ---------- 启动 ---------- */
 function sanitizeState(set){
   const s = set || state;
