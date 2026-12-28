@@ -95,6 +95,8 @@
   .btn.active{background:#203864;border-color:#203864;color:#fff;}
   .btn.active:hover{background:#2b4a7c;}
   #fill-area.pin-mode .gcell.filled{box-shadow:inset 0 0 0 2px rgba(100,116,139,.55);}
+  #fill-area.mark-mode .gcell.filled{box-shadow:inset 0 0 0 2px rgba(217,119,6,.55);}
+  .gcell.marked{box-shadow:inset 0 0 0 2px #203864;}
   .fill-name{font-size:15px;font-weight:700;color:#203864;}
   .fill-stat{font-size:12px;color:#6b7280;font-variant-numeric:tabular-nums;}
   .fill-warn{font-size:12px;color:#b91c1c;}
@@ -268,14 +270,14 @@ function fillPlanGrid(p, typeList){
   };
   const emptyGrid = () => Array.from({length: ROWS}, () => Array(COLS).fill(null));
 
-  // 预置手动固定格（pins）：数量从待填充中扣除，重排时原位不动
-  const pins = p.pins || {};
+  // 预置固定格（pins）与特殊标记格（marks，每列一个）：数量从待填充中扣除，重排时原位不动
+  const fixedKeys = Object.assign({}, p.pins, p.marks);
   const pinned = Array.from({length: ROWS}, () => Array(COLS).fill(false));
   const pre = emptyGrid();
   const preColSet = Array.from({length: COLS}, () => new Set());
   let prePlaced = 0;
   const preCnt = {};
-  for(const key of Object.keys(pins)){
+  for(const key of Object.keys(fixedKeys)){
     const [r, c] = key.split('-').map(Number);
     const id = p.grid && p.grid[r] ? p.grid[r][c] : null;
     if(id && known.has(id) && !pinned[r][c]){
@@ -405,7 +407,8 @@ function smartSwap(p, r, c, target){
   const cur = g[r][c];
   if(!cur || cur === target) return true;
 
-  const isPinned = (rr, cc) => !!(p.pins && p.pins[rr + '-' + cc]);
+  const isPinned = (rr, cc) =>
+    !!((p.pins && p.pins[rr + '-' + cc]) || (p.marks && p.marks[rr + '-' + cc]));
   const colHas = (cc, id) => {
     for(let rr = 0; rr < ROWS; rr++) if(g[rr][cc] === id) return true;
     return false;
@@ -547,6 +550,8 @@ function renderFill(){
         <span class="fill-name">${esc(p.name)}</span>
         <span class="fill-stat">已填充 ${filled} / ${isFinite(total) ? total : 0} 格（共 ${MAX_TOTAL} 格）</span>
         ${warns.map(w => `<span class="fill-warn">⚠ ${w}</span>`).join('')}
+        <button class="btn mini${markMode ? ' active' : ''}" data-markmode="1"
+                title="特殊标记模式：每列点选一个格子打【】标记，标记格重排时固定不动">⚑ 特殊标记</button>
         <button class="btn mini refill-btn" data-refill="${p.id}"
                 title="未固定内容重新排布（固定格不动，同类型尽量同行）">↻ 刷新排布</button>
       </div>
@@ -557,10 +562,12 @@ function renderFill(){
         if(v){
           const [bg, fg] = typeColor(v);
           const isPin = p.pins && p.pins[r + '-' + c];
-          html += `<div class="gcell filled${isPin ? ' pinned' : ''}" data-cell="${p.id}|${r}|${c}"
+          const isMark = p.marks && p.marks[r + '-' + c];
+          const label = isMark ? '【' + esc(typeName(v)) + '】' : esc(typeName(v));
+          html += `<div class="gcell filled${isPin ? ' pinned' : ''}${isMark ? ' marked' : ''}" data-cell="${p.id}|${r}|${c}"
                     style="background:${isPin ? hexRgba(bg, .3) : bg};color:${fg};"
-                    title="${isPin ? '已固定（手动修改，重排/刷新不变）· 点击更换或取消固定' : '点击更换内容'}">
-                    <span>${esc(typeName(v))}</span></div>`;
+                    title="${[isPin ? '已固定（手动修改，重排/刷新不变）' : '', isMark ? '特殊标记（每列一个，重排时固定）' : '', '点击更换内容'].filter(Boolean).join(' · ')}">
+                    <span>${label}</span></div>`;
         }else{
           html += `<div class="gcell empty"></div>`;
         }
@@ -626,6 +633,14 @@ document.getElementById('fill-area').addEventListener('click', e => {
     if(p){ fillPlanGrid(p); renderFill(); save(); }
     return;
   }
+  const markBtn = e.target.closest('[data-markmode]');
+  if(markBtn){
+    markMode = !markMode;
+    document.querySelectorAll('[data-markmode]').forEach(b => b.classList.toggle('active', markMode));
+    document.getElementById('fill-area').classList.toggle('mark-mode', markMode);
+    showTopHint(markMode ? '特殊标记模式：每列点选一个格子打【】标记，再点取消' : '已退出特殊标记模式', markMode);
+    return;
+  }
   const cellEl = e.target.closest('.gcell.filled');
   if(!cellEl || !cellEl.dataset.cell) return;
   const [pid, r, c] = cellEl.dataset.cell.split('|');
@@ -635,6 +650,23 @@ document.getElementById('fill-area').addEventListener('click', e => {
     p.pins = p.pins || {};
     const key = (+r) + '-' + (+c);
     if(p.pins[key]) delete p.pins[key]; else p.pins[key] = 1;
+    renderFill(); save();
+    return;
+  }
+  if(markMode){
+    const p = state.plans.find(x => x.id === pid);
+    if(!p) return;
+    p.marks = p.marks || {};
+    const key = (+r) + '-' + (+c);
+    if(p.marks[key]){
+      delete p.marks[key];                    // 再点同一格：取消标记
+    }else{
+      for(const k of Object.keys(p.marks)){   // 每列仅一个：换选自动取消旧标记
+        const [mr, mc] = k.split('-').map(Number);
+        if(mc === +c) delete p.marks[k];
+      }
+      p.marks[key] = 1;
+    }
     renderFill(); save();
     return;
   }
@@ -764,6 +796,7 @@ document.getElementById('add-type').addEventListener('click', () => {
 });
 // 批量固定模式开关
 let pinMode = false;
+let markMode = false;   // 特殊标记模式：每列一个【】标记，标记格重排时固定
 document.getElementById('btn-pinmode').addEventListener('click', e => {
   pinMode = !pinMode;
   e.currentTarget.classList.toggle('active', pinMode);
@@ -948,10 +981,13 @@ function sanitizeState(set){
     for(let r = 0; r < ROWS; r++)
       for(let c = 0; c < COLS; c++)
         if(p.grid[r][c] && !known.has(p.grid[r][c])){ p.grid[r][c] = null; stale = true; }
-    // 固定标记指向空格的清理
-    if(p.pins) for(const key of Object.keys(p.pins)){
-      const [r, c] = key.split('-').map(Number);
-      if(!p.grid[r] || !p.grid[r][c]) delete p.pins[key];
+    // 固定/特殊标记指向空格的清理
+    for(const box of [p.pins, p.marks]){
+      if(!box) continue;
+      for(const key of Object.keys(box)){
+        const [r, c] = key.split('-').map(Number);
+        if(!p.grid[r] || !p.grid[r][c]) delete box[key];
+      }
     }
     if(stale) fillPlanGrid(p, s.types);   // 数据含失效类型时按当前算法重排修复
   }
