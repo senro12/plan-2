@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>规划</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:28px 20px 50px;background:#f3f5f8;color:#1f2937;
+       font-family:"PingFang SC","Microsoft YaHei","DengXian","等线",-apple-system,"Segoe UI",sans-serif;
+       -webkit-font-smoothing:antialiased;}
+  .page{max-width:1200px;margin:0 auto;}
+  .title-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px;}
+  h1{margin:0;font-size:22px;display:flex;align-items:center;gap:10px;}
+  h1::before{content:"";width:6px;height:22px;border-radius:3px;background:linear-gradient(#203864,#595959);}
+  .hint{font-size:12px;color:#9ca3af;}
+  .spacer{flex:1;}
+  .btn{background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:6px 12px;
+       cursor:pointer;font:13px "PingFang SC","Microsoft YaHei",sans-serif;color:#374151;
+       transition:background .12s;}
+  .btn:hover{background:#f1f5f9;}
+  .btn.primary{background:#203864;border-color:#203864;color:#fff;}
+  .btn.primary:hover{background:#2b4a7c;}
+  .btn.danger{color:#b91c1c;border-color:#fca5a5;}
+  .btn.danger:hover{background:#fef2f2;}
+  .btn[data-confirming='1']{color:#b91c1c !important;border-color:#fca5a5 !important;background:#fef2f2 !important;}
+  .btn.mini{padding:2px 8px;font-size:12px;}
+
+  .section{margin-bottom:26px;}
+  .sec-title{font-size:15px;font-weight:700;color:#203864;margin-bottom:10px;
+             display:flex;align-items:center;gap:8px;}
+  .sec-title::before{content:"";width:4px;height:15px;border-radius:2px;background:#203864;}
+
+  /* ===== 上：数量分配表 ===== */
+  table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px;background:#fff;}
+  th,td{border-right:1px solid #c5cdd6;border-bottom:1px solid #c5cdd6;
+        text-align:center;height:44px;padding:0;position:relative;}
+  thead th{border-top:2px solid #94a3b8;background:#203864;color:#fff;font-weight:600;
+           vertical-align:middle;}
+  tbody tr:last-child td{border-bottom:2px solid #94a3b8;}
+  th:first-child,td:first-child{border-left:2px solid #94a3b8;}
+  th:last-child,td:last-child{border-right:2px solid #94a3b8;}
+  td .editable{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+               padding:3px 8px;font-weight:600;color:#111827;cursor:text;outline:none;
+               transition:background .12s,box-shadow .12s;overflow:hidden;}
+  td .editable:hover{background:rgba(59,130,246,.10);box-shadow:inset 0 0 0 1px #93c5fd;}
+  td .editable:focus{background:#fff;box-shadow:inset 0 0 0 2px #3b82f6;}
+  thead th .th-inner{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;}
+  thead th .type-name{cursor:text;outline:none;border-radius:3px;padding:1px 4px;min-width:0;
+                      overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  thead th .type-name:hover{background:rgba(255,255,255,.18);}
+  thead th .type-name:focus{background:rgba(255,255,255,.25);box-shadow:0 0 0 2px rgba(255,255,255,.7);}
+  .th-del{border:none;background:transparent;color:rgba(255,255,255,.75);cursor:pointer;
+          font-size:13px;padding:0 2px;line-height:1;border-radius:3px;}
+  .th-del:hover{color:#fff;background:rgba(255,255,255,.25);}
+  input.num{width:100%;height:100%;border:none;background:transparent;text-align:center;
+            font:600 14px "PingFang SC","Microsoft YaHei",sans-serif;color:#111827;outline:none;
+            transition:background .12s,box-shadow .12s;font-variant-numeric:tabular-nums;}
+  input.num:hover{background:rgba(59,130,246,.10);box-shadow:inset 0 0 0 1px #93c5fd;}
+  input.num:focus{background:#fff;box-shadow:inset 0 0 0 2px #3b82f6;}
+  input.num::-webkit-outer-spin-button,input.num::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+  input.num[type=number]{-moz-appearance:textfield;appearance:textfield;}
+  .remaining{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+             font-weight:600;font-variant-numeric:tabular-nums;}
+  .remaining.bad{color:#b91c1c;}
+  .remaining.warn{color:#b45309;}
+  .total-cell input{font-weight:700;}
+
+  /* ===== 下：内容填充 ===== */
+  .fill-block{background:#fff;border:1px solid #cbd5e1;border-radius:8px;padding:14px 16px;
+              margin-bottom:18px;box-shadow:0 1px 3px rgba(15,23,42,.05);}
+  .fill-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;}
+  .refill-btn{margin-left:auto;}
+  .btn.active{background:#203864;border-color:#203864;color:#fff;}
+  .btn.active:hover{background:#2b4a7c;}
+  #fill-area.pin-mode .gcell.filled{box-shadow:inset 0 0 0 2px rgba(100,116,139,.55);}
+  .fill-name{font-size:15px;font-weight:700;color:#203864;}
+  .fill-stat{font-size:12px;color:#6b7280;font-variant-numeric:tabular-nums;}
+  .fill-warn{font-size:12px;color:#b91c1c;}
+  .grid{display:grid;grid-template-columns:repeat(8,1fr);border:2px solid #94a3b8;border-radius:4px;overflow:hidden;}
+  .gcell{height:46px;display:flex;align-items:center;justify-content:center;
+         border-right:1px solid #c5cdd6;border-bottom:1px solid #c5cdd6;
+         font-size:13px;font-weight:600;position:relative;user-select:none;}
+  .gcell:nth-child(8n){border-right:none;}
+  .gcell:nth-child(n+25){border-bottom:none;}
+  .gcell.empty{background:#eef1f5;cursor:default;}
+  .gcell.empty::after{content:"";width:6px;height:6px;border-radius:50%;background:#cbd5e1;}
+  .gcell.filled{cursor:pointer;transition:filter .12s;}
+  .gcell.filled:hover{filter:brightness(.94);box-shadow:inset 0 0 0 2px #3b82f6;}
+  .gcell.pinned{color:#9ca3af !important;}
+  .gcell span{padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%;}
+
+  /* ===== 单元格换内容弹窗 ===== */
+  .cell-popup{position:fixed;display:none;background:#fff;border:1px solid #cbd5e1;
+              border-radius:8px;box-shadow:0 10px 28px rgba(15,23,42,.18);z-index:60;
+              min-width:160px;max-height:260px;overflow:auto;padding:4px 0;}
+  .cell-popup.open{display:block;}
+  .cell-popup .pop-title{padding:6px 12px 4px;font-size:11px;color:#9ca3af;}
+  .pop-option{padding:8px 12px;font-size:13px;color:#111827;cursor:pointer;white-space:nowrap;
+              display:flex;align-items:center;gap:8px;}
+  .pop-option:hover{background:#f1f5f9;}
+  .pop-option .dot{width:10px;height:10px;border-radius:3px;border:1px solid rgba(0,0,0,.12);}
+  .pop-none{padding:10px 12px;font-size:12px;color:#9ca3af;}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="title-row">
+    <h1>规划</h1>
+    <span class="hint">上：数量分配 · 下：内容填充（4行×8列，同列不重复）</span>
+    <div class="spacer"></div>
+    <button class="btn danger" id="btn-clear">清空数据</button>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">数量分配</div>
+    <div class="ops" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+      <button class="btn primary" id="add-plan">＋ 添加方案</button>
+      <button class="btn" id="add-type">＋ 添加内容类型</button>
+      <button class="btn" id="btn-pinmode">📌 批量固定</button>
+      <span class="hint" id="top-hint">先填方案总数，再拆分各内容类型数量</span>
+    </div>
+    <table id="top-table"></table>
+  </div>
+
+  <div class="section">
+    <div class="sec-title">内容填充</div>
+    <div id="fill-area"></div>
+  </div>
+</div>
+
+<div class="cell-popup" id="cell-popup"></div>
+
+<script>
+'use strict';
+const ROWS = 4, COLS = 8, MAX_TOTAL = ROWS * COLS;   // 32
+const MAX_PER_TYPE = COLS;                            // 同列不重复 ⇒ 每类型最多 8
+const LS_KEY = 'guihua-data-v1';
+const PALETTE = [
+  ['#bfdbfe','#1e3a8a'],['#bbf7d0','#14532d'],['#fed7aa','#9a3412'],['#fecaca','#991b1b'],
+  ['#ddd6fe','#5b21b6'],['#a5f3fc','#155e75'],['#fef08a','#854d0e'],['#fbcfe8','#9d174d'],
+  ['#d9f99d','#3f6212'],['#cbd5e1','#0f172a']
+];
+
+let uidSeq = 0;
+function uid(){ return 'id' + Date.now().toString(36) + (uidSeq++); }
+
+let state = null;
+
+/* ---------- 数据 ---------- */
+function defaultState(){
+  const t = ['A','B','C','D'].map(l => ({ id: uid(), name: '类型' + l }));
+  const p = { id: uid(), name: '方案一', total: 16,
+              counts: Object.fromEntries(t.map(x => [x.id, 4])), grid: null };
+  fillPlanGrid(p, t);
+  return { types: t, plans: [p] };
+}
+function loadState(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    if(raw){
+      const s = JSON.parse(raw);
+      if(s && Array.isArray(s.types) && Array.isArray(s.plans)) return s;
+    }
+  }catch(e){}
+  return null;
+}
+function save(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+
+function typeName(tid){
+  const t = state.types.find(x => x.id === tid);
+  return t ? t.name : '?';
+}
+function typeColor(tid){
+  const i = state.types.findIndex(x => x.id === tid);
+  return PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
+}
+function hexRgba(hex, a){
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/* ---------- 填充算法：同类型尽量同一行，列内不重复；固定格不动 ---------- */
+function fillPlanGrid(p, typeList){
+  const types = typeList || state.types;
+  const known = new Set(types.map(t => t.id));
+  const need = {};
+  for(const t of types){
+    const c = Math.max(0, parseInt(p.counts[t.id], 10) || 0);
+    if(c > 0) need[t.id] = c;
+  }
+  const ids = Object.keys(need);
+  const total = ids.reduce((s, id) => s + need[id], 0);
+  let best = null, bestPlaced = -1, bestRows = Infinity, bestRuns = Infinity;
+  const rowsScore = g => {   // 聚集度：各类型跨行数越少越好
+    let s = 0;
+    for(const id of ids){
+      const rows = new Set();
+      for(let r = 0; r < ROWS; r++)
+        for(let c = 0; c < COLS; c++)
+          if(g[r][c] === id) rows.add(r);
+      s += Math.max(0, rows.size - 1);
+    }
+    return s;
+  };
+  const runsScore = g => {   // 紧凑度：同类型的连续碎片段越少越好
+    let s = 0;
+    for(const id of ids){
+      for(let r = 0; r < ROWS; r++){
+        let prev = false;
+        for(let c = 0; c < COLS; c++){
+          const cur = g[r][c] === id;
+          if(cur && !prev) s++;
+          prev = cur;
+        }
+      }
+    }
+    return s;
+  };
+  const consider = (g, placed) => {
+    if(placed < bestPlaced) return;
+    if(placed > bestPlaced){ bestPlaced = placed; bestRows = Infinity; bestRuns = Infinity; }
+    const rs = rowsScore(g), rn = runsScore(g);
+    if(rs < bestRows || (rs === bestRows && rn < bestRuns)){
+      bestRows = rs; bestRuns = rn; best = g;
+    }
+  };
+  const emptyGrid = () => Array.from({length: ROWS}, () => Array(COLS).fill(null));
+
+  // 预置手动固定格（pins）：数量从待填充中扣除，重排时原位不动
+  const pins = p.pins || {};
+  const pinned = Array.from({length: ROWS}, () => Array(COLS).fill(false));
+  const pre = emptyGrid();
+  const preColSet = Array.from({length: COLS}, () => new Set());
+  let prePlaced = 0;
+  const preCnt = {};
+  for(const key of Object.keys(pins)){
+    const [r, c] = key.split('-').map(Number);
+    const id = p.grid && p.grid[r] ? p.grid[r][c] : null;
+    if(id && known.has(id) && !pinned[r][c]){
+      pre[r][c] = id; pinned[r][c] = true;
+      preColSet[c].add(id);
+      preCnt[id] = (preCnt[id] || 0) + 1;
+      prePlaced++;
+    }
+  }
+  const rest = {};
+  for(const id of ids) rest[id] = Math.max(0, need[id] - (preCnt[id] || 0));
+
+  // 阶段一：同行聚集 —— 每个类型（数量降序）优先整行放下，选最贴合的行；
+  // 跑满全部尝试并在能凑齐的方案里选聚集度最好的
+  for(let attempt = 0; attempt < 60; attempt++){
+    const g = pre.map(row => row.slice());
+    const colSet = preColSet.map(s => new Set(s));
+    let placed = prePlaced;
+    // 数量降序；同数量按 attempt 轮转，增加重试多样性
+    const idxOf = {}; ids.forEach((id, i) => idxOf[id] = i);
+    const order = [...ids].sort((a, b) => rest[b] - rest[a] ||
+      ((idxOf[a] + attempt) % ids.length) - ((idxOf[b] + attempt) % ids.length));
+
+    // 大类型认领行：按数量降序，前 ROWS 个类型各认领一行（大8→第1行、次大→第2行…）
+    const needOf = {}; ids.forEach(id => needOf[id] = need[id]);
+    const bigs = [...ids].sort((a, b) => need[b] - need[a] ||
+      ((idxOf[a] + attempt) % ids.length) - ((idxOf[b] + attempt) % ids.length)
+    ).slice(0, Math.min(ROWS, ids.length));
+    const left = { ...rest };
+    // 各大类型从认领行起从左到右落位（跳过固定格/已占格/同列冲突，本行放不下顺延下一行）
+    for(const id of bigs){
+      let n = left[id];
+      let r = bigs.indexOf(id), c = 0;
+      while(n > 0 && r < ROWS){
+        if(g[r][c] !== null || pinned[r][c] || colSet[c].has(id)){ c++; if(c >= COLS){ c = 0; r++; } continue; }
+        g[r][c] = id; colSet[c].add(id); placed++; n--; left[id]--;
+        c++; if(c >= COLS){ c = 0; r++; }
+      }
+    }
+    // 插空 + 补位：剩余类型按降序逐个处理——先填全部空位，
+    // 填不满时立即借位（把已有类型的格挪到同行/跨行空位，腾出原格；固定格不动），
+    // 每个类型补足后才轮到下一个，避免小类型互相抢占空位
+    for(const id of order){
+      let n = left[id];
+      if(n <= 0) continue;
+      for(let r = 0; r < ROWS && n > 0; r++)
+        for(let c = 0; c < COLS && n > 0; c++)
+          if(g[r][c] === null && !pinned[r][c] && !colSet[c].has(id)){
+            g[r][c] = id; colSet[c].add(id); placed++; n--; left[id]--;
+          }
+      while(n > 0){
+        let moved = false;
+        // 先试同行挪动（保持大类型整行感）
+        for(let r = ROWS - 1; r >= 0 && !moved; r--)
+          for(let a = 0; a < COLS && !moved; a++){
+            const B = g[r][a];
+            if(!B || B === id || pinned[r][a] || colSet[a].has(id)) continue;
+            for(let gc = 0; gc < COLS && !moved; gc++){
+              if(gc === a || g[r][gc] !== null || colSet[gc].has(B)) continue;
+              g[r][gc] = B; colSet[gc].add(B); colSet[a].delete(B);
+              g[r][a] = id; colSet[a].add(id);
+              placed++; n--; left[id]--; moved = true;
+            }
+          }
+        // 再试跨行挪动
+        for(let r = ROWS - 1; r >= 0 && !moved; r--)
+          for(let a = 0; a < COLS && !moved; a++){
+            const B = g[r][a];
+            if(!B || B === id || pinned[r][a] || colSet[a].has(id)) continue;
+            for(let r2 = 0; r2 < ROWS && !moved; r2++)
+              for(let gc = 0; gc < COLS && !moved; gc++){
+                if(g[r2][gc] !== null || colSet[gc].has(B)) continue;
+                g[r2][gc] = B; colSet[gc].add(B); colSet[a].delete(B);
+                g[r][a] = id; colSet[a].add(id);
+                placed++; n--; left[id]--; moved = true;
+              }
+          }
+        if(!moved) break;
+      }
+    }
+    consider(g, placed);
+  }
+
+  // 阶段二：逐列兜底 —— 同行策略放不齐时，保证数量全部落位（固定格不动）
+  for(let attempt = 0; attempt < 120 && bestPlaced < total; attempt++){
+    const n = { ...rest };
+    const g = pre.map(row => row.slice());
+    const colSet = preColSet.map(s => new Set(s));
+    const colCnt = Array.from({length: COLS}, (_, ci) => {
+      let k = 0; for(let r = 0; r < ROWS; r++) if(g[r][ci]) k++; return k;
+    });
+    let placed = prePlaced;
+    for(;;){
+      const cand = ids.filter(id => n[id] > 0 &&
+        colSet.some((s, ci) => colCnt[ci] < ROWS && !s.has(id)));
+      if(!cand.length) break;
+      cand.sort((a, b) => n[b] - n[a] || (a < b ? -1 : 1));
+      const id = cand[0];
+      const cols = [];
+      for(let ci = 0; ci < COLS; ci++){
+        if(colCnt[ci] >= ROWS || colSet[ci].has(id)) continue;
+        for(let r = 0; r < ROWS; r++)
+          if(!g[r][ci] && !pinned[r][ci]){ cols.push(ci); break; }
+      }
+      if(!cols.length) break;
+      cols.sort((a, b) => colCnt[a] - colCnt[b] ||
+        ((a + attempt) % COLS) - ((b + attempt) % COLS));
+      const col = cols[0];
+      let row = -1;
+      for(let r = 0; r < ROWS; r++)
+        if(!g[r][col] && !pinned[r][col]){ row = r; break; }
+      if(row < 0) break;
+      g[row][col] = id;
+      colSet[col].add(id); colCnt[col]++; n[id]--; placed++;
+    }
+    consider(g, placed);
+    if(ids.every(id => n[id] === 0)) break;
+  }
+
+  p.grid = best || pre;
+  return { placed: bestPlaced, need: total };
+}
+
+/* ---------- 智能对调（数量不变；只固定点击格，且不移动已固定格） ---------- */
+function smartSwap(p, r, c, target){
+  const g = p.grid;
+  const cur = g[r][c];
+  if(!cur || cur === target) return true;
+
+  const isPinned = (rr, cc) => !!(p.pins && p.pins[rr + '-' + cc]);
+  const colHas = (cc, id) => {
+    for(let rr = 0; rr < ROWS; rr++) if(g[rr][cc] === id) return true;
+    return false;
+  };
+  const colCntOf = (cc, id) => {
+    let k = 0;
+    for(let rr = 0; rr < ROWS; rr++) if(g[rr][cc] === id) k++;
+    return k;
+  };
+
+  const attempt = () => {
+    // 1) 同列有未固定的 target：直接对调（列集合不变）
+    for(let rr = 0; rr < ROWS; rr++){
+      if(rr !== r && g[rr][c] === target && !isPinned(rr, c)){
+        g[rr][c] = cur; g[r][c] = target; return true;
+      }
+    }
+    // 未固定的 target 所在格
+    const targets = [];
+    for(let rr = 0; rr < ROWS; rr++)
+      for(let cc = 0; cc < COLS; cc++)
+        if(g[rr][cc] === target && !isPinned(rr, cc)) targets.push([rr, cc]);
+    // 2) target 格所在列不含 cur、且本列不含 target（含固定格）：直接对调
+    for(const [rr, cc] of targets){
+      if(!colHas(cc, cur) && !colHas(c, target)){
+        g[rr][cc] = cur; g[r][c] = target; return true;
+      }
+    }
+    // 3) 链式对调（全程不移动固定格）
+    for(const [rr, cc] of targets){
+      // target 列中的 cur 必须恰有一个且未固定（换出后不会残留）
+      if(colCntOf(cc, cur) !== 1) continue;
+      let xr = -1;
+      for(let i = 0; i < ROWS; i++)
+        if(g[i][cc] === cur && !isPinned(i, cc)){ xr = i; break; }
+      if(xr < 0) continue;
+      // 本列找一个未固定的异类格（或空格）换出
+      for(let yr = 0; yr < ROWS; yr++){
+        if(yr === r || isPinned(yr, c)) continue;
+        const y = g[yr][c];
+        if(y === cur || colHas(cc, y)) continue;
+        if(colHas(c, target)) continue;   // 本列（含固定格）已有 target，不能放入
+        g[yr][c] = cur;
+        g[xr][cc] = y;
+        g[r][c] = target;
+        g[rr][cc] = cur;
+        return true;
+      }
+    }
+    return false;
+  };
+
+  let done = attempt();
+  if(!done){
+    // 兜底：先固定点击格做整体重排（其他固定格不动），再试一次对调
+    p.pins = p.pins || {};
+    p.pins[r + '-' + c] = 1;
+    fillPlanGrid(p);
+    done = attempt();
+  }
+  // 仅固定用户点击的那一格
+  p.pins = p.pins || {};
+  p.pins[r + '-' + c] = 1;
+  return done;
+}
+
+/* ---------- 上表渲染 ---------- */
+function planRemaining(p){
+  const total = parseInt(p.total, 10) || 0;
+  let sum = 0;
+  for(const t of state.types) sum += Math.max(0, parseInt(p.counts[t.id], 10) || 0);
+  return { total, sum, left: total - sum };
+}
+
+function renderTop(){
+  const table = document.getElementById('top-table');
+  let html = '<thead><tr><th style="width:130px">方案</th>';
+  for(const t of state.types){
+    html += `<th><div class="th-inner">
+      <span class="type-name" contenteditable="plaintext-only" data-tid="${t.id}">${esc(t.name)}</span>
+      <button class="th-del" data-del-type="${t.id}" title="删除该类型">✕</button>
+    </div></th>`;
+  }
+  html += `<th style="width:90px">总数</th>
+           <th style="width:110px">剩余可分配</th>
+           <th style="width:76px">操作</th></tr></thead><tbody>`;
+
+  for(const p of state.plans){
+    html += `<tr data-pid="${p.id}"><td>
+      <div class="editable" contenteditable="plaintext-only" data-plan-name="${p.id}">${esc(p.name)}</div>
+    </td>`;
+    for(const t of state.types){
+      const v = p.counts[t.id];
+      html += `<td><input class="num" type="number" min="0" data-count="${p.id}|${t.id}"
+               value="${v == null || v === '' ? '' : v}" placeholder="0"></td>`;
+    }
+    html += `<td class="total-cell"><input class="num" type="number" min="0" data-total="${p.id}"
+             value="${p.total === '' || p.total == null ? '' : p.total}" placeholder="0"></td>`;
+    html += `<td><div class="remaining" data-rem="${p.id}"></div></td>`;
+    html += `<td><button class="btn mini danger" data-del-plan="${p.id}">删除</button></td></tr>`;
+  }
+  html += '</tbody>';
+  table.innerHTML = html;
+  for(const p of state.plans) updateRemaining(p);
+}
+
+function updateRemaining(p){
+  const el = document.querySelector(`[data-rem="${p.id}"]`);
+  if(!el) return;
+  const { total, sum, left } = planRemaining(p);
+  el.textContent = left;
+  el.classList.toggle('bad', left < 0);
+  el.classList.toggle('warn', left >= 0 && sum > MAX_TOTAL);
+  el.title = `已分配 ${sum} / 总数 ${total}` +
+    (left < 0 ? '（超出总数）' : '') + (sum > MAX_TOTAL ? '（超出 32 格上限）' : '');
+}
+
+/* ---------- 下部渲染 ---------- */
+function renderFill(){
+  const area = document.getElementById('fill-area');
+  if(!state.plans.length){
+    area.innerHTML = '<div class="hint" style="padding:10px 2px;">暂无方案，请先在上方添加方案。</div>';
+    return;
+  }
+  let html = '';
+  for(const p of state.plans){
+    const { total, sum } = planRemaining(p);
+    const warns = [];
+    if(sum > total && total >= 0) warns.push(`已分配数量超出总数 ${Math.max(0, total)}，请调整上方分配`);
+    if(total > MAX_TOTAL) warns.push(`总数超过 ${MAX_TOTAL} 格上限`);
+    const over = state.types.filter(t => (parseInt(p.counts[t.id], 10) || 0) > MAX_PER_TYPE);
+    for(const t of over) warns.push(`「${esc(t.name)}」超过 ${MAX_PER_TYPE} 个，同列不重复时无法全部填充`);
+
+    let filled = 0;
+    if(p.grid) for(const row of p.grid) for(const v of row) if(v) filled++;
+
+    html += `<div class="fill-block" data-fpid="${p.id}">
+      <div class="fill-head">
+        <span class="fill-name">${esc(p.name)}</span>
+        <span class="fill-stat">已填充 ${filled} / ${isFinite(total) ? total : 0} 格（共 ${MAX_TOTAL} 格）</span>
+        ${warns.map(w => `<span class="fill-warn">⚠ ${w}</span>`).join('')}
+        <button class="btn mini refill-btn" data-refill="${p.id}"
+                title="未固定内容重新排布（固定格不动，同类型尽量同行）">↻ 刷新排布</button>
+      </div>
+      <div class="grid">`;
+    for(let r = 0; r < ROWS; r++){
+      for(let c = 0; c < COLS; c++){
+        const v = p.grid && p.grid[r][c];
+        if(v){
+          const [bg, fg] = typeColor(v);
+          const isPin = p.pins && p.pins[r + '-' + c];
+          html += `<div class="gcell filled${isPin ? ' pinned' : ''}" data-cell="${p.id}|${r}|${c}"
+                    style="background:${isPin ? hexRgba(bg, .3) : bg};color:${fg};"
+                    title="${isPin ? '已固定（手动修改，重排/刷新不变）· 点击更换或取消固定' : '点击更换内容'}">
+                    <span>${esc(typeName(v))}</span></div>`;
+        }else{
+          html += `<div class="gcell empty"></div>`;
+        }
+      }
+    }
+    html += `</div></div>`;
+  }
+  area.innerHTML = html;
+}
+
+function esc(s){
+  return String(s).replace(/[&<>"']/g, m =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+/* ---------- 弹窗 ---------- */
+const popup = document.getElementById('cell-popup');
+let popupCell = null;
+
+function openPopup(pid, r, c, anchor){
+  const p = state.plans.find(x => x.id === pid);
+  if(!p || !p.grid) return;
+  const cur = p.grid[r][c];
+  const opts = state.types.filter(t => {
+    const cnt = parseInt(p.counts[t.id], 10) || 0;
+    return cnt > 0 && t.id !== cur;
+  });
+  const isPin = !!(p.pins && p.pins[r + '-' + c]);
+  let html = `<div class="pop-title">更换「${esc(typeName(cur))}」为：</div>`;
+  if(!opts.length){
+    html += `<div class="pop-none">该方案暂无其他已分配的内容类型</div>`;
+  }else{
+    for(const t of opts){
+      const [bg, fg] = typeColor(t.id);
+      const cnt = parseInt(p.counts[t.id], 10) || 0;
+      html += `<div class="pop-option" data-swap="${t.id}">
+        <span class="dot" style="background:${bg};"></span>${esc(t.name)}
+        <span class="hint" style="margin-left:auto;">×${cnt}</span></div>`;
+    }
+  }
+  if(isPin) html += `<div class="pop-option" data-unpin="1">🔓 取消固定（恢复自动排布）</div>`;
+  popup.innerHTML = html;
+  popup.classList.add('open');
+  popupCell = { pid, r, c };
+
+  const rect = anchor.getBoundingClientRect();
+  const pw = popup.offsetWidth, ph = popup.offsetHeight;
+  let x = rect.left + rect.width / 2 - pw / 2;
+  let y = rect.bottom + 6;
+  x = Math.max(8, Math.min(x, window.innerWidth - pw - 8));
+  if(y + ph > window.innerHeight - 8) y = rect.top - ph - 6;
+  popup.style.left = x + 'px';
+  popup.style.top = Math.max(8, y) + 'px';
+}
+function closePopup(){ popup.classList.remove('open'); popupCell = null; }
+
+// 点击已填单元格（事件委托）：批量固定模式切换固定态，否则打开更换弹窗
+// 点击"刷新排布"按钮：未固定内容按锚点重新排布
+document.getElementById('fill-area').addEventListener('click', e => {
+  const refillBtn = e.target.closest('[data-refill]');
+  if(refillBtn){
+    const p = state.plans.find(x => x.id === refillBtn.dataset.refill);
+    if(p){ fillPlanGrid(p); renderFill(); save(); }
+    return;
+  }
+  const cellEl = e.target.closest('.gcell.filled');
+  if(!cellEl || !cellEl.dataset.cell) return;
+  const [pid, r, c] = cellEl.dataset.cell.split('|');
+  if(pinMode){
+    const p = state.plans.find(x => x.id === pid);
+    if(!p) return;
+    p.pins = p.pins || {};
+    const key = (+r) + '-' + (+c);
+    if(p.pins[key]) delete p.pins[key]; else p.pins[key] = 1;
+    renderFill(); save();
+    return;
+  }
+  if(popup.classList.contains('open') && popupCell &&
+     popupCell.pid + '|' + popupCell.r + '|' + popupCell.c === cellEl.dataset.cell){
+    closePopup(); return;   // 再次点击同一格收起
+  }
+  openPopup(pid, +r, +c, cellEl);
+});
+
+popup.addEventListener('click', e => {
+  const un = e.target.closest('[data-unpin]');
+  if(un && popupCell){
+    const p = state.plans.find(x => x.id === popupCell.pid);
+    if(p && p.pins) delete p.pins[popupCell.r + '-' + popupCell.c];
+    renderFill(); save(); closePopup(); return;
+  }
+  const opt = e.target.closest('[data-swap]');
+  if(!opt || !popupCell) return;
+  const p = state.plans.find(x => x.id === popupCell.pid);
+  if(p){
+    smartSwap(p, popupCell.r, popupCell.c, opt.dataset.swap);
+    renderFill(); save();
+  }
+  closePopup();
+});
+document.addEventListener('click', e => {
+  if(popup.classList.contains('open') &&
+     !popup.contains(e.target) && !e.target.closest('.gcell')) closePopup();
+});
+document.addEventListener('keydown', e => { if(e.key === 'Escape') closePopup(); });
+window.addEventListener('resize', closePopup);
+window.addEventListener('scroll', closePopup, true);
+
+/* ---------- 两步删除确认 ---------- */
+function armConfirm(btn, label){
+  if(btn.dataset.confirming === '1'){
+    delete btn.dataset.confirming;
+    btn.textContent = label;
+    return true;
+  }
+  btn.dataset.confirming = '1';
+  btn.textContent = '确认？';
+  setTimeout(() => {
+    if(btn.dataset.confirming === '1'){
+      delete btn.dataset.confirming; btn.textContent = label;
+    }
+  }, 2500);
+  return false;
+}
+
+/* ---------- 事件绑定 ---------- */
+// 数量 / 总数输入
+document.getElementById('top-table').addEventListener('input', e => {
+  const el = e.target;
+  const pid = el.dataset.count ? el.dataset.count.split('|')[0] : el.dataset.total;
+  const p = state.plans.find(x => x.id === pid);
+  if(!p) return;
+  if(el.dataset.count){
+    const tid = el.dataset.count.split('|')[1];
+    const v = el.value.trim();
+    p.counts[tid] = v === '' ? '' : Math.max(0, parseInt(v, 10) || 0);
+  }else{
+    const v = el.value.trim();
+    p.total = v === '' ? '' : Math.max(0, parseInt(v, 10) || 0);
+  }
+  fillPlanGrid(p);
+  updateRemaining(p);
+  renderFill();
+  save();
+});
+// 名称编辑
+document.getElementById('top-table').addEventListener('input', e => {
+  if(e.target.dataset.planName !== undefined){
+    const p = state.plans.find(x => x.id === e.target.dataset.planName);
+    if(p){ p.name = e.target.textContent.trim() || p.name; syncFillName(p); save(); }
+  }
+  if(e.target.classList.contains('type-name')){
+    const t = state.types.find(x => x.id === e.target.dataset.tid);
+    if(t){ t.name = e.target.textContent.trim() || t.name; renderFill(); save(); }
+  }
+});
+function syncFillName(p){
+  const block = document.querySelector(`[data-fpid="${p.id}"] .fill-name`);
+  if(block) block.textContent = p.name;
+}
+// 删除类型 / 方案
+document.getElementById('top-table').addEventListener('click', e => {
+  const dt = e.target.closest('[data-del-type]');
+  if(dt){
+    if(!armConfirm(dt, '✕')) return;
+    const tid = dt.dataset.delType;
+    state.types = state.types.filter(t => t.id !== tid);
+    for(const p of state.plans){
+      delete p.counts[tid];
+      if(p.grid) for(let r = 0; r < ROWS; r++)
+        for(let c = 0; c < COLS; c++)
+          if(p.grid[r][c] === tid) p.grid[r][c] = null;
+    }
+    renderTop(); renderFill(); save(); return;
+  }
+  const dp = e.target.closest('[data-del-plan]');
+  if(dp){
+    if(!armConfirm(dp, '删除')) return;
+    state.plans = state.plans.filter(p => p.id !== dp.dataset.delPlan);
+    renderTop(); renderFill(); save();
+  }
+});
+// 添加
+document.getElementById('add-plan').addEventListener('click', () => {
+  const n = state.plans.length + 1;
+  const p = { id: uid(), name: '方案' + n, total: '',
+              counts: Object.fromEntries(state.types.map(t => [t.id, ''])), grid: null };
+  fillPlanGrid(p);
+  state.plans.push(p);
+  renderTop(); renderFill(); save();
+  const cell = document.querySelector(`tr[data-pid="${p.id}"] td.total-cell input`);
+  if(cell) cell.focus();
+});
+document.getElementById('add-type').addEventListener('click', () => {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  let name = '类型' + letters[state.types.length % 26], k = 1;
+  while(state.types.some(t => t.name === name)) name = '类型' + letters[state.types.length % 26] + (++k);
+  state.types.push({ id: uid(), name });
+  for(const p of state.plans) p.counts[state.types[state.types.length - 1].id] = '';
+  renderTop(); renderFill(); save();
+});
+// 批量固定模式开关
+let pinMode = false;
+document.getElementById('btn-pinmode').addEventListener('click', e => {
+  pinMode = !pinMode;
+  e.currentTarget.classList.toggle('active', pinMode);
+  document.getElementById('fill-area').classList.toggle('pin-mode', pinMode);
+  document.getElementById('top-hint').textContent = pinMode
+    ? '批量固定模式：点击格子=固定，点击已固定格=取消固定'
+    : '先填方案总数，再拆分各内容类型数量';
+});
+
+// 清空
+document.getElementById('btn-clear').addEventListener('click', e => {
+  if(!armConfirm(e.currentTarget, '清空数据')) return;
+  localStorage.removeItem(LS_KEY);
+  state = defaultState();
+  renderTop(); renderFill(); save();
+});
+
+/* ---------- 启动 ---------- */
+function sanitizeState(){
+  const known = new Set(state.types.map(t => t.id));
+  for(const p of state.plans){
+    let stale = false;
+    for(const k of Object.keys(p.counts)) if(!known.has(k)) delete p.counts[k];
+    if(!p.grid){ fillPlanGrid(p); continue; }
+    for(let r = 0; r < ROWS; r++)
+      for(let c = 0; c < COLS; c++)
+        if(p.grid[r][c] && !known.has(p.grid[r][c])){ p.grid[r][c] = null; stale = true; }
+    // 固定标记指向空格的清理
+    if(p.pins) for(const key of Object.keys(p.pins)){
+      const [r, c] = key.split('-').map(Number);
+      if(!p.grid[r] || !p.grid[r][c]) delete p.pins[key];
+    }
+    if(stale) fillPlanGrid(p);   // 数据含失效类型时按当前算法重排修复
+  }
+}
+state = loadState() || defaultState();
+sanitizeState();
+renderTop();
+renderFill();
+save();
+</script>
+</body>
+</html>
