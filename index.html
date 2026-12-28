@@ -26,6 +26,26 @@
   .btn[data-confirming='1']{color:#b91c1c !important;border-color:#fca5a5 !important;background:#fef2f2 !important;}
   .btn.mini{padding:2px 8px;font-size:12px;}
 
+  /* ===== 规划切换（参考 plan 的方案切换） ===== */
+  .scheme-combo{display:inline-flex;align-items:stretch;height:32px;background:#fff;
+                border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;}
+  .scheme-name{display:flex;align-items:center;padding:0 10px;font-size:13px;font-weight:600;
+               color:#334155;min-width:110px;max-width:220px;white-space:nowrap;overflow:hidden;
+               cursor:text;outline:none;}
+  .scheme-name:hover{background:rgba(59,130,246,.08);}
+  .scheme-name:focus{background:#fff;box-shadow:inset 0 0 0 2px #3b82f6;}
+  .scheme-toggle{width:28px;border:none;border-left:1px solid #e5e9ef;background:transparent;
+                 cursor:pointer;color:#6b7280;font-size:11px;padding:0;}
+  .scheme-toggle:hover{background:#f1f5f9;}
+  .set-popup{position:fixed;display:none;background:#fff;border:1px solid #cbd5e1;
+             border-radius:8px;box-shadow:0 10px 28px rgba(15,23,42,.18);z-index:60;
+             min-width:180px;max-height:260px;overflow:auto;padding:4px 0;}
+  .set-popup.open{display:block;}
+  .set-option{display:flex;align-items:center;gap:6px;padding:8px 12px;font-size:13px;
+              color:#111827;cursor:pointer;white-space:nowrap;}
+  .set-option:hover{background:#f1f5f9;}
+  .set-option.active{background:#eef2ff;color:#1d4ed8;font-weight:600;}
+
   .section{margin-bottom:26px;}
   .sec-title{font-size:15px;font-weight:700;color:#203864;margin-bottom:10px;
              display:flex;align-items:center;gap:8px;}
@@ -107,10 +127,19 @@
 <div class="page">
   <div class="title-row">
     <h1>规划</h1>
-    <span class="hint">上：数量分配 · 下：内容填充（4行×8列，同列不重复）</span>
+    <div class="scheme-combo" id="set-combo">
+      <span id="set-name" class="scheme-name" contenteditable="plaintext-only" spellcheck="false"></span>
+      <button class="scheme-toggle" id="set-toggle" type="button" title="切换规划">▾</button>
+    </div>
+    <button class="btn" id="btn-set-add" title="新增一个空白规划">＋ 新增</button>
+    <span class="hint" id="top-hint">上：数量分配 · 下：内容填充（4行×8列，同列不重复）</span>
     <div class="spacer"></div>
+    <button class="btn danger" id="btn-set-del" title="删除当前规划">删除</button>
+    <button class="btn" id="btn-set-import" title="导入规划 JSON 文件">导入</button>
+    <button class="btn" id="btn-set-export" title="导出当前规划为 JSON 文件">导出</button>
     <button class="btn danger" id="btn-clear">清空数据</button>
   </div>
+  <input type="file" id="file-import" accept=".json,application/json" style="display:none">
 
   <div class="section">
     <div class="sec-title">数量分配</div>
@@ -130,6 +159,7 @@
 </div>
 
 <div class="cell-popup" id="cell-popup"></div>
+<div class="set-popup" id="set-popup"></div>
 
 <script>
 'use strict';
@@ -145,27 +175,37 @@ const PALETTE = [
 let uidSeq = 0;
 function uid(){ return 'id' + Date.now().toString(36) + (uidSeq++); }
 
-let state = null;
+let state = null;   // 当前规划 {id, name, types, plans}
+let store = null;   // {list: [规划...], current: id}
 
 /* ---------- 数据 ---------- */
-function defaultState(){
+function defaultContent(){
   const t = ['A','B','C','D'].map(l => ({ id: uid(), name: '类型' + l }));
   const p = { id: uid(), name: '方案一', total: 16,
               counts: Object.fromEntries(t.map(x => [x.id, 4])), grid: null };
   fillPlanGrid(p, t);
   return { types: t, plans: [p] };
 }
-function loadState(){
+function defaultState(){
+  return { id: uid(), name: '规划一', ...defaultContent() };
+}
+function loadStore(){
   try{
     const raw = localStorage.getItem(LS_KEY);
-    if(raw){
-      const s = JSON.parse(raw);
-      if(s && Array.isArray(s.types) && Array.isArray(s.plans)) return s;
-    }
+    if(!raw) return null;
+    const s = JSON.parse(raw);
+    if(s && Array.isArray(s.list) && s.list.length &&
+       s.list.every(x => x && Array.isArray(x.types) && Array.isArray(x.plans))) return s;
+    if(s && Array.isArray(s.types) && Array.isArray(s.plans))   // 旧格式迁移：包装为"规划一"
+      return { list: [Object.assign({ id: uid(), name: '规划一' }, s)], current: null };
   }catch(e){}
   return null;
 }
-function save(){ localStorage.setItem(LS_KEY, JSON.stringify(state)); }
+function save(){
+  if(!store) return;
+  store.current = state.id;
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(store)); }catch(e){}
+}
 
 function typeName(tid){
   const t = state.types.find(x => x.id === tid);
@@ -729,24 +769,181 @@ document.getElementById('btn-pinmode').addEventListener('click', e => {
   document.getElementById('fill-area').classList.toggle('pin-mode', pinMode);
   document.getElementById('top-hint').textContent = pinMode
     ? '批量固定模式：点击格子=固定，点击已固定格=取消固定'
-    : '先填方案总数，再拆分各内容类型数量';
+    : HINT_DEFAULT;
 });
 
-// 清空
+// 清空（重置当前规划内容，规划名保留）
 document.getElementById('btn-clear').addEventListener('click', e => {
   if(!armConfirm(e.currentTarget, '清空数据')) return;
-  localStorage.removeItem(LS_KEY);
-  state = defaultState();
+  Object.assign(state, defaultContent());
+  sanitizeState();
   renderTop(); renderFill(); save();
+  showTopHint('已清空当前规划：' + state.name, true);
+});
+
+// 规划切换体系（参考 plan 的方案切换）
+const setCombo = document.getElementById('set-combo');
+const setNameEl = document.getElementById('set-name');
+const setPopup = document.getElementById('set-popup');
+const HINT_DEFAULT = '上：数量分配 · 下：内容填充（4行×8列，同列不重复）';
+
+function renderSetName(){ setNameEl.textContent = state.name; }
+function switchSet(id){
+  if(!store.list.some(x => x.id === id)) return;
+  if(id === state.id) return;
+  store.current = id;
+  state = store.list.find(x => x.id === id);
+  sanitizeState(state);
+  save();
+  renderSetName();
+  closeSetPopup();
+  renderTop();
+  renderFill();
+}
+function addSet(){
+  let n = store.list.length + 1;
+  let name = '规划' + n;
+  const names = store.list.map(x => x.name);
+  while(names.includes(name)) name = '规划' + (++n);
+  const s = { id: uid(), name, types: [], plans: [] };
+  store.list.push(s);
+  switchSet(s.id);
+  showTopHint('已新增 ' + name + '（空白，请添加内容类型与方案）', true);
+}
+function delSet(){
+  if(store.list.length <= 1){
+    showTopHint('至少保留一个规划，无法删除');
+    return;
+  }
+  const idx = store.list.findIndex(x => x.id === state.id);
+  store.list = store.list.filter(x => x.id !== state.id);
+  state = store.list[Math.max(0, idx - 1)];
+  store.current = state.id;
+  sanitizeState(state);
+  save();
+  renderSetName();
+  renderTop();
+  renderFill();
+  showTopHint('已删除，当前：' + state.name, true);
+}
+function renderSetPopup(){
+  let html = '';
+  for(const s of store.list){
+    html += `<div class="set-option${s.id === state.id ? ' active' : ''}" data-set="${s.id}">${esc(s.name)}</div>`;
+  }
+  setPopup.innerHTML = html;
+}
+function openSetPopup(){
+  renderSetPopup();
+  setPopup.classList.add('open');
+  const rect = setCombo.getBoundingClientRect();
+  let x = rect.left, y = rect.bottom + 4;
+  x = Math.max(8, Math.min(x, window.innerWidth - setPopup.offsetWidth - 8));
+  if(y + setPopup.offsetHeight > window.innerHeight - 8) y = rect.top - setPopup.offsetHeight - 4;
+  setPopup.style.left = x + 'px';
+  setPopup.style.top = Math.max(8, y) + 'px';
+}
+function closeSetPopup(){ setPopup.classList.remove('open'); }
+
+function showTopHint(text, ok){
+  const el = document.getElementById('top-hint');
+  el.textContent = text;
+  el.style.color = ok ? '#16a34a' : '#b91c1c';
+  clearTimeout(showTopHint._t);
+  showTopHint._t = setTimeout(() => {
+    el.textContent = pinMode ? '批量固定模式：点击格子=固定，点击已固定格=取消固定' : HINT_DEFAULT;
+    el.style.color = '';
+  }, 3000);
+}
+function exportSet(){
+  const data = { app: 'guihua', version: 1,
+                 schemes: [{ name: state.name, types: state.types, plans: state.plans }] };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (state.name || '规划') + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  showTopHint('已导出 ' + a.download, true);
+}
+function importSetFile(file){
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const parsed = JSON.parse(reader.result);
+      const arr = Array.isArray(parsed) ? parsed
+        : Array.isArray(parsed.schemes) ? parsed.schemes
+        : (parsed && Array.isArray(parsed.types) && Array.isArray(parsed.plans)) ? [parsed] : null;
+      if(!arr || !arr.length) throw new Error('format');
+      let firstId = null, count = 0;
+      for(const item of arr){
+        if(!item || !Array.isArray(item.types) || !Array.isArray(item.plans)) continue;
+        let name = String(item.name || '导入规划');
+        const names = store.list.map(x => x.name);
+        let k = 1;
+        const base = name;
+        while(names.includes(name)) name = base + '(' + (++k) + ')';
+        const s = { id: uid(), name, types: item.types, plans: item.plans };
+        store.list.push(s);
+        count++;
+        if(!firstId) firstId = s.id;
+      }
+      if(!count) throw new Error('empty');
+      sanitizeState(state);
+      save();
+      switchSet(firstId);
+      showTopHint('导入成功：' + count + ' 个规划', true);
+    }catch(err){
+      showTopHint('导入失败：文件格式不正确', false);
+    }
+  };
+  reader.readAsText(file);
+}
+
+document.getElementById('set-toggle').addEventListener('click', e => {
+  e.stopPropagation();
+  if(setPopup.classList.contains('open')) closeSetPopup(); else openSetPopup();
+});
+setPopup.addEventListener('click', e => {
+  const opt = e.target.closest('[data-set]');
+  if(opt) switchSet(opt.dataset.set);
+});
+document.addEventListener('click', e => {
+  if(setPopup.classList.contains('open') &&
+     !setPopup.contains(e.target) && !setCombo.contains(e.target)) closeSetPopup();
+});
+setNameEl.addEventListener('input', () => {
+  const t = setNameEl.textContent.trim();
+  if(t && t !== state.name){ state.name = t; save(); }
+});
+setNameEl.addEventListener('keydown', e => {
+  if(e.key === 'Enter'){ e.preventDefault(); setNameEl.blur(); }
+});
+document.getElementById('btn-set-add').addEventListener('click', addSet);
+document.getElementById('btn-set-del').addEventListener('click', e => {
+  if(store.list.length <= 1){ showTopHint('至少保留一个规划，无法删除'); return; }
+  if(!armConfirm(e.currentTarget, '删除')) return;
+  delSet();
+});
+document.getElementById('btn-set-export').addEventListener('click', exportSet);
+document.getElementById('btn-set-import').addEventListener('click', () => {
+  document.getElementById('file-import').click();
+});
+document.getElementById('file-import').addEventListener('change', e => {
+  const f = e.target.files[0];
+  if(f) importSetFile(f);
+  e.target.value = '';
 });
 
 /* ---------- 启动 ---------- */
-function sanitizeState(){
-  const known = new Set(state.types.map(t => t.id));
-  for(const p of state.plans){
+function sanitizeState(set){
+  const s = set || state;
+  if(!s) return;
+  const known = new Set(s.types.map(t => t.id));
+  for(const p of s.plans){
     let stale = false;
     for(const k of Object.keys(p.counts)) if(!known.has(k)) delete p.counts[k];
-    if(!p.grid){ fillPlanGrid(p); continue; }
+    if(!p.grid){ fillPlanGrid(p, s.types); continue; }
     for(let r = 0; r < ROWS; r++)
       for(let c = 0; c < COLS; c++)
         if(p.grid[r][c] && !known.has(p.grid[r][c])){ p.grid[r][c] = null; stale = true; }
@@ -755,11 +952,15 @@ function sanitizeState(){
       const [r, c] = key.split('-').map(Number);
       if(!p.grid[r] || !p.grid[r][c]) delete p.pins[key];
     }
-    if(stale) fillPlanGrid(p);   // 数据含失效类型时按当前算法重排修复
+    if(stale) fillPlanGrid(p, s.types);   // 数据含失效类型时按当前算法重排修复
   }
 }
-state = loadState() || defaultState();
+store = loadStore() || { list: [defaultState()], current: null };
+if(!store.current || !store.list.some(x => x.id === store.current)) store.current = store.list[0].id;
+state = store.list.find(x => x.id === store.current) || store.list[0];
+store.current = state.id;
 sanitizeState();
+renderSetName();
 renderTop();
 renderFill();
 save();
