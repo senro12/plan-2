@@ -14,6 +14,7 @@
   h1{margin:0;font-size:22px;display:flex;align-items:center;gap:10px;}
   h1::before{content:"";width:6px;height:22px;border-radius:3px;background:linear-gradient(#203864,#595959);}
   .hint{font-size:12px;color:#9ca3af;}
+  .hint:empty{display:none;}
   .spacer{flex:1;}
   .btn{background:#fff;border:1px solid #cbd5e1;border-radius:6px;padding:6px 12px;
        cursor:pointer;font:13px "PingFang SC","Microsoft YaHei",sans-serif;color:#374151;
@@ -132,7 +133,7 @@
       <button class="scheme-toggle" id="set-toggle" type="button" title="切换规划">▾</button>
     </div>
     <button class="btn" id="btn-set-add" title="新增一个空白规划">＋ 新增</button>
-    <span class="hint" id="top-hint">上：数量分配 · 下：内容填充（4行×8列，同列不重复）</span>
+    <span class="hint" id="top-hint"></span>
     <div class="spacer"></div>
     <button class="btn danger" id="btn-set-del" title="删除当前规划">删除</button>
     <button class="btn" id="btn-set-import" title="导入规划 JSON 文件">导入</button>
@@ -785,7 +786,7 @@ document.getElementById('btn-clear').addEventListener('click', e => {
 const setCombo = document.getElementById('set-combo');
 const setNameEl = document.getElementById('set-name');
 const setPopup = document.getElementById('set-popup');
-const HINT_DEFAULT = '上：数量分配 · 下：内容填充（4行×8列，同列不重复）';
+const HINT_DEFAULT = '';
 
 function renderSetName(){ setNameEl.textContent = state.name; }
 function switchSet(id){
