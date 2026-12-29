@@ -478,6 +478,7 @@ function renderTop(){
            <th style="width:62px">剩余</th>
            <th style="width:62px">操作</th></tr></thead><tbody>`;
 
+  let rowIdx = 0;
   for(const p of state.plans){
     html += `<tr data-pid="${p.id}"><td>
       <div class="editable" contenteditable="plaintext-only" data-plan-name="${p.id}">${esc(p.name)}</div>
@@ -490,7 +491,17 @@ function renderTop(){
     html += `<td class="total-cell"><input class="num" type="number" min="0" data-total="${p.id}"
              value="${p.total === '' || p.total == null ? '' : p.total}" placeholder="0"></td>`;
     html += `<td><div class="remaining" data-rem="${p.id}"></div></td>`;
-    html += `<td><button class="btn mini danger" data-del-plan="${p.id}">删除</button></td></tr>`;
+    html += `<td><div style="display:flex;align-items:center;justify-content:center;gap:4px;height:100%;">
+      <div style="display:flex;flex-direction:column;gap:2px;">
+        <button class="btn mini" data-move="${p.id}" data-dir="-1" title="上移"
+                style="width:24px;padding:0;font-size:10px;line-height:14px;"
+                ${rowIdx === 0 ? 'disabled' : ''}>↑</button>
+        <button class="btn mini" data-move="${p.id}" data-dir="1" title="下移"
+                style="width:24px;padding:0;font-size:10px;line-height:14px;"
+                ${rowIdx === state.plans.length - 1 ? 'disabled' : ''}>↓</button>
+      </div>
+      <button class="btn mini danger" data-del-plan="${p.id}">删除</button></div></td></tr>`;
+    rowIdx++;
   }
   html += '</tbody>';
   table.innerHTML = html;
@@ -776,8 +787,17 @@ function syncFillName(p){
   const block = document.querySelector(`[data-fpid="${p.id}"] .fill-name`);
   if(block) block.textContent = p.name;
 }
-// 删除类型 / 方案
+// 删除类型 / 方案 / 上下移动方案
+function movePlan(id, dir){
+  const i = state.plans.findIndex(x => x.id === id);
+  const j = i + dir;
+  if(i < 0 || j < 0 || j >= state.plans.length) return;
+  const t = state.plans[i]; state.plans[i] = state.plans[j]; state.plans[j] = t;
+  renderTop(); renderFill(); save();
+}
 document.getElementById('top-table').addEventListener('click', e => {
+  const mv = e.target.closest('[data-move]');
+  if(mv && !mv.disabled){ movePlan(mv.dataset.move, +mv.dataset.dir); return; }
   const dt = e.target.closest('[data-del-type]');
   if(dt){
     if(!armConfirm(dt, '✕')) return;
@@ -800,8 +820,11 @@ document.getElementById('top-table').addEventListener('click', e => {
 });
 // 添加
 document.getElementById('add-plan').addEventListener('click', () => {
-  const n = state.plans.length + 1;
-  const p = { id: uid(), name: '方案' + n, total: '',
+  let n = state.plans.length + 1;
+  let name = '方案' + n;
+  const names = state.plans.map(x => x.name);
+  while(names.includes(name)) name = '方案' + (++n);   // 名称去重
+  const p = { id: uid(), name, total: '',
               counts: Object.fromEntries(state.types.map(t => [t.id, ''])), grid: null };
   fillPlanGrid(p);
   state.plans.push(p);
