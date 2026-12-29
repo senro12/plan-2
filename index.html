@@ -467,7 +467,7 @@ function pinConflict(p, r, c, tid){
 
 function renderTop(){
   const table = document.getElementById('top-table');
-  let html = '<thead><tr><th style="width:130px">方案</th>';
+  let html = '<thead><tr><th style="width:104px">方案</th>';
   for(const t of state.types){
     html += `<th><div class="th-inner">
       <span class="type-name" contenteditable="plaintext-only" data-tid="${t.id}">${esc(t.name)}</span>
