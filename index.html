@@ -270,8 +270,8 @@ function fillPlanGrid(p, typeList){
   };
   const emptyGrid = () => Array.from({length: ROWS}, () => Array(COLS).fill(null));
 
-  // 预置固定格（pins）与特殊标记格（marks，每列一个）：数量从待填充中扣除，重排时原位不动
-  const fixedKeys = Object.assign({}, p.pins, p.marks);
+  // 预置固定格（pins）：pin 记录固定时的内容，数量从待填充中扣除，重排时原位不动
+  const fixedKeys = p.pins || {};
   const pinned = Array.from({length: ROWS}, () => Array(COLS).fill(false));
   const pre = emptyGrid();
   const preColSet = Array.from({length: COLS}, () => new Set());
@@ -292,6 +292,19 @@ function fillPlanGrid(p, typeList){
   }
   const rest = {};
   for(const id of ids) rest[id] = Math.max(0, need[id] - (preCnt[id] || 0));
+
+  // 特殊标记（软锚点）：标记格优先保留原内容，但绝不超出分配数量——
+  // 配额不足或同列冲突时，该格正常参与重排（标记仍留在该位置上）
+  for(const key of Object.keys(p.marks || {})){
+    const [r, c] = key.split('-').map(Number);
+    if(pinned[r][c] || pre[r][c]) continue;
+    const id = p.grid && p.grid[r] ? p.grid[r][c] : null;
+    if(!id || !known.has(id)) continue;
+    if((rest[id] || 0) <= 0 || preColSet[c].has(id)) continue;
+    pre[r][c] = id; pinned[r][c] = true;
+    preColSet[c].add(id);
+    rest[id]--;
+  }
 
   // 阶段一：同行聚集 —— 每个类型（数量降序）优先整行放下，选最贴合的行；
   // 跑满全部尝试并在能凑齐的方案里选聚集度最好的
@@ -434,13 +447,9 @@ function fixedCountOf(p, tid, excludeKey){
     if(key === excludeKey) continue;
     if(pinContentOf(p, key, known) === tid) n++;
   }
-  for(const key of Object.keys(p.marks || {})){
-    const [r, c] = key.split('-').map(Number);
-    if(p.grid && p.grid[r] && p.grid[r][c] === tid) n++;
-  }
   return n;
 }
-// 固定/换内容前的规则冲突检查，返回提示文案或 null
+// 固定/换内容前的规则冲突检查，返回提示文案或 null（标记不占配额，不参与检查）
 function pinConflict(p, r, c, tid){
   const known = new Set(state.types.map(t => t.id));
   if(!known.has(tid)) return '内容类型不存在';
@@ -451,14 +460,9 @@ function pinConflict(p, r, c, tid){
     if(c2 === c && pinContentOf(p, k2, known) === tid)
       return `第${c + 1}列已有固定的「${typeName(tid)}」，同列不可重复`;
   }
-  for(const k2 of Object.keys(p.marks || {})){
-    const [r2, c2] = k2.split('-').map(Number);
-    if(c2 === c && p.grid && p.grid[r2] && p.grid[r2][c2] === tid)
-      return `第${c + 1}列已有标记的「${typeName(tid)}」，同列不可重复`;
-  }
   const alloc = Math.max(0, parseInt(p.counts[tid], 10) || 0);
   if(fixedCountOf(p, tid, key) + 1 > alloc)
-    return `「${typeName(tid)}」分配数量为 ${alloc}，固定/标记数量已达上限，无法再固定`;
+    return `「${typeName(tid)}」分配数量为 ${alloc}，固定数量已达上限，无法再固定`;
   return null;
 }
 
@@ -520,12 +524,12 @@ function renderFill(){
     if(total > MAX_TOTAL) warns.push(`总数超过 ${MAX_TOTAL} 格上限`);
     const over = state.types.filter(t => (parseInt(p.counts[t.id], 10) || 0) > MAX_PER_TYPE);
     for(const t of over) warns.push(`「${esc(t.name)}」超过 ${MAX_PER_TYPE} 个，同列不重复时无法全部填充`);
-    // 固定/标记内容超过其分配数量的警告
+    // 固定格数量超过其分配数量的警告
     for(const t of state.types){
       const alloc = parseInt(p.counts[t.id], 10) || 0;
       if(alloc <= 0) continue;
       const fixed = fixedCountOf(p, t.id, null);
-      if(fixed > alloc) warns.push(`「${esc(t.name)}」固定/标记 ${fixed} 格，超过其分配数量 ${alloc}，其余同类型格子将被重排`);
+      if(fixed > alloc) warns.push(`「${esc(t.name)}」固定 ${fixed} 格，超过其分配数量 ${alloc}，其余同类型格子将被重排`);
     }
 
     let filled = 0;
@@ -537,7 +541,7 @@ function renderFill(){
         <span class="fill-stat">已填充 ${filled} / ${isFinite(total) ? total : 0} 格（共 ${MAX_TOTAL} 格）</span>
         ${warns.map(w => `<span class="fill-warn">⚠ ${w}</span>`).join('')}
         <button class="btn mini${markMode ? ' active' : ''}" data-markmode="1"
-                title="特殊标记模式：每列点选一个格子打【】标记，标记格重排时固定不动">⚑ 特殊标记</button>
+                title="特殊标记模式：每列点选一个格子打【】标记，重排时优先保留该格内容（不占用数量）">⚑ 特殊标记</button>
         <button class="btn mini refill-btn" data-refill="${p.id}"
                 title="未固定内容重新排布（固定格不动，同类型尽量同行）">↻ 刷新排布</button>
       </div>
@@ -552,7 +556,7 @@ function renderFill(){
           const label = isMark ? '【' + esc(typeName(v)) + '】' : esc(typeName(v));
           html += `<div class="gcell filled${isPin ? ' pinned' : ''}${isMark ? ' marked' : ''}" data-cell="${p.id}|${r}|${c}"
                     style="background:${isPin ? hexRgba(bg, .3) : bg};color:${fg};"
-                    title="${[isPin ? '已固定（手动修改，重排/刷新不变）' : '', isMark ? '特殊标记（每列一个，重排时固定）' : '', '点击更换内容'].filter(Boolean).join(' · ')}">
+                    title="${[isPin ? '已固定（手动修改，重排/刷新不变）' : '', isMark ? '特殊标记（每列一个，重排时优先保留该格）' : '', '点击更换内容'].filter(Boolean).join(' · ')}">
                     <span>${label}</span></div>`;
         }else{
           html += `<div class="gcell empty"></div>`;
@@ -806,7 +810,7 @@ document.getElementById('add-type').addEventListener('click', () => {
 });
 // 批量固定模式开关
 let pinMode = false;
-let markMode = false;   // 特殊标记模式：每列一个【】标记，标记格重排时固定
+let markMode = false;   // 特殊标记模式：每列一个【】标记，重排时优先保留该格内容（不占数量）
 document.getElementById('btn-pinmode').addEventListener('click', e => {
   pinMode = !pinMode;
   e.currentTarget.classList.toggle('active', pinMode);
@@ -1024,11 +1028,7 @@ function sanitizeState(set){
       if(cellId && known.has(cellId)) p.pins[key] = cellId;
       else delete p.pins[key];
     }
-    // 特殊标记指向空格的清理
-    if(p.marks) for(const key of Object.keys(p.marks)){
-      const [r, c] = key.split('-').map(Number);
-      if(!p.grid[r] || !p.grid[r][c]) delete p.marks[key];
-    }
+    // 特殊标记为纯位置标记（不占配额），重排时按需保留，无需清理
     if(stale) fillPlanGrid(p, s.types);   // 数据含失效类型时按当前算法重排修复
   }
 }
