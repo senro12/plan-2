@@ -467,16 +467,16 @@ function pinConflict(p, r, c, tid){
 
 function renderTop(){
   const table = document.getElementById('top-table');
-  let html = '<thead><tr><th style="width:104px">方案</th>';
+  let html = '<thead><tr><th style="width:78px">方案</th>';
   for(const t of state.types){
     html += `<th><div class="th-inner">
       <span class="type-name" contenteditable="plaintext-only" data-tid="${t.id}">${esc(t.name)}</span>
       <button class="th-del" data-del-type="${t.id}" title="删除该类型">✕</button>
     </div></th>`;
   }
-  html += `<th style="width:72px">总数</th>
-           <th style="width:72px">剩余</th>
-           <th style="width:72px">操作</th></tr></thead><tbody>`;
+  html += `<th style="width:62px">总数</th>
+           <th style="width:62px">剩余</th>
+           <th style="width:62px">操作</th></tr></thead><tbody>`;
 
   for(const p of state.plans){
     html += `<tr data-pid="${p.id}"><td>
