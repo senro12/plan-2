@@ -884,6 +884,73 @@ document.getElementById('top-table').addEventListener('dragend', e => {
     dragTypeId = null;
   }
 });
+// 触屏拖动排序（手机）：按住行/列拖动调整顺序，超过阈值后阻止页面滚动
+let touchDrag = null;
+document.addEventListener('touchstart', e => {
+  if(!reorderMode || !e.touches.length) return;
+  const t = e.touches[0];
+  const tr = e.target.closest('tr[data-pid]');
+  const th = e.target.closest('th[data-tid]');
+  if(tr) touchDrag = { kind: 'row', id: tr.dataset.pid, x: t.clientX, y: t.clientY,
+                       dragging: false, changed: false, last: tr.dataset.pid };
+  else if(th) touchDrag = { kind: 'col', id: th.dataset.tid, x: t.clientX, y: t.clientY,
+                            dragging: false, changed: false, last: th.dataset.tid };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if(!touchDrag || !e.touches.length) return;
+  const t = e.touches[0];
+  if(!touchDrag.dragging){
+    // 移动超过 8px 才判定为拖动，否则保留页面滚动
+    if(Math.abs(t.clientX - touchDrag.x) < 8 && Math.abs(t.clientY - touchDrag.y) < 8) return;
+    touchDrag.dragging = true;
+    markTouchDragging();
+  }
+  e.preventDefault();   // 拖动中阻止页面滚动
+  const el = document.elementFromPoint(t.clientX, t.clientY);
+  if(!el) return;
+  if(touchDrag.kind === 'row'){
+    const tr = el.closest('tr[data-pid]');
+    if(!tr || tr.dataset.pid === touchDrag.last) return;
+    const from = state.plans.findIndex(x => x.id === touchDrag.id);
+    const to = state.plans.findIndex(x => x.id === tr.dataset.pid);
+    if(from < 0 || to < 0 || from === to) return;
+    const [item] = state.plans.splice(from, 1);
+    state.plans.splice(to, 0, item);
+    touchDrag.last = tr.dataset.pid;
+    touchDrag.changed = true;
+    renderTop();
+    markTouchDragging();
+  }else{
+    const th = el.closest('th[data-tid]');
+    if(!th || th.dataset.tid === touchDrag.last) return;
+    const from = state.types.findIndex(x => x.id === touchDrag.id);
+    const to = state.types.findIndex(x => x.id === th.dataset.tid);
+    if(from < 0 || to < 0 || from === to) return;
+    const [item] = state.types.splice(from, 1);
+    state.types.splice(to, 0, item);
+    touchDrag.last = th.dataset.tid;
+    touchDrag.changed = true;
+    renderTop();
+    markTouchDragging();
+  }
+}, { passive: false });
+document.addEventListener('touchend', () => {
+  if(!touchDrag) return;
+  if(touchDrag.changed){
+    save();
+    if(touchDrag.kind === 'row') renderFill();
+    showTopHint('顺序已更新', true);
+  }
+  touchDrag = null;
+});
+function markTouchDragging(){
+  if(!touchDrag) return;
+  const sel = touchDrag.kind === 'row'
+    ? `#top-table tr[data-pid="${touchDrag.id}"]`
+    : `#top-table th[data-tid="${touchDrag.id}"]`;
+  const el = document.querySelector(sel);
+  if(el) el.classList.add('dragging');
+}
 // 删除类型 / 方案
 document.getElementById('top-table').addEventListener('click', e => {
   const dt = e.target.closest('[data-del-type]');
@@ -934,7 +1001,7 @@ document.getElementById('btn-reorder').addEventListener('click', e => {
   e.currentTarget.classList.toggle('active', reorderMode);
   renderTop();
   showTopHint(reorderMode
-    ? '排序模式：按住方案行拖动调整上下顺序，完成后再次点击退出'
+    ? '排序模式：按住方案行/类型列拖动调整顺序（手机可拖动），完成后再次点击退出'
     : '已退出排序模式', reorderMode);
 });
 // 批量固定模式开关（按钮位于每个方案区块，通过 data-pinmode 事件委托切换）
