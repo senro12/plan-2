@@ -97,6 +97,14 @@
   #fill-area.pin-mode .gcell.filled{box-shadow:inset 0 0 0 2px rgba(100,116,139,.55);}
   #fill-area.mark-mode .gcell.filled{box-shadow:inset 0 0 0 2px rgba(217,119,6,.55);}
   .gcell.marked{box-shadow:inset 0 0 0 2px #203864;}
+
+  /* ===== 排序模式：拖动方案行 ===== */
+  .reorder-mode tr[data-pid]{cursor:grab;}
+  .reorder-mode tr[data-pid].dragging{opacity:.5;}
+  .reorder-mode input.num,.reorder-mode .editable{pointer-events:none;opacity:.55;}
+  .reorder-mode tr[data-pid]:hover td{background:rgba(59,130,246,.06);}
+  tr.drop-above td{box-shadow:inset 0 3px 0 #3b82f6;}
+  tr.drop-below td{box-shadow:inset 0 -3px 0 #3b82f6;}
   .fill-name{font-size:15px;font-weight:700;color:#203864;}
   .fill-stat{font-size:12px;color:#6b7280;font-variant-numeric:tabular-nums;}
   .fill-warn{font-size:12px;color:#b91c1c;}
@@ -149,6 +157,7 @@
     <div class="ops" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
       <button class="btn primary" id="add-plan">＋ 添加方案</button>
       <button class="btn" id="add-type">＋ 添加内容类型</button>
+      <button class="btn" id="btn-reorder">↕ 调整顺序</button>
       <span class="hint"></span>
     </div>
     <table id="top-table"></table>
@@ -480,7 +489,7 @@ function renderTop(){
 
   let rowIdx = 0;
   for(const p of state.plans){
-    html += `<tr data-pid="${p.id}"><td>
+    html += `<tr data-pid="${p.id}"${reorderMode ? ' draggable="true"' : ''}><td>
       <div class="editable" contenteditable="plaintext-only" data-plan-name="${p.id}">${esc(p.name)}</div>
     </td>`;
     for(const t of state.types){
@@ -491,20 +500,12 @@ function renderTop(){
     html += `<td class="total-cell"><input class="num" type="number" min="0" data-total="${p.id}"
              value="${p.total === '' || p.total == null ? '' : p.total}" placeholder="0"></td>`;
     html += `<td><div class="remaining" data-rem="${p.id}"></div></td>`;
-    html += `<td><div style="display:flex;align-items:center;justify-content:center;gap:4px;height:100%;">
-      <div style="display:flex;flex-direction:column;gap:2px;">
-        <button class="btn mini" data-move="${p.id}" data-dir="-1" title="上移"
-                style="width:24px;padding:0;font-size:10px;line-height:14px;"
-                ${rowIdx === 0 ? 'disabled' : ''}>↑</button>
-        <button class="btn mini" data-move="${p.id}" data-dir="1" title="下移"
-                style="width:24px;padding:0;font-size:10px;line-height:14px;"
-                ${rowIdx === state.plans.length - 1 ? 'disabled' : ''}>↓</button>
-      </div>
-      <button class="btn mini danger" data-del-plan="${p.id}">删除</button></div></td></tr>`;
+    html += `<td><button class="btn mini danger" data-del-plan="${p.id}">删除</button></td></tr>`;
     rowIdx++;
   }
   html += '</tbody>';
   table.innerHTML = html;
+  table.classList.toggle('reorder-mode', reorderMode);
   for(const p of state.plans) updateRemaining(p);
 }
 
@@ -787,17 +788,53 @@ function syncFillName(p){
   const block = document.querySelector(`[data-fpid="${p.id}"] .fill-name`);
   if(block) block.textContent = p.name;
 }
-// 删除类型 / 方案 / 上下移动方案
-function movePlan(id, dir){
-  const i = state.plans.findIndex(x => x.id === id);
-  const j = i + dir;
-  if(i < 0 || j < 0 || j >= state.plans.length) return;
-  const t = state.plans[i]; state.plans[i] = state.plans[j]; state.plans[j] = t;
-  renderTop(); renderFill(); save();
+// 排序模式：拖动方案行调整上下顺序
+function clearDropHint(){
+  if(dropHintEl){ dropHintEl.classList.remove('drop-above','drop-below'); dropHintEl = null; }
 }
+document.getElementById('top-table').addEventListener('dragstart', e => {
+  if(!reorderMode){ e.preventDefault(); return; }
+  const tr = e.target.closest('tr[data-pid]');
+  if(!tr) return;
+  dragPlanId = tr.dataset.pid;
+  e.dataTransfer.setData('text/plain', dragPlanId);
+  e.dataTransfer.effectAllowed = 'move';
+  tr.classList.add('dragging');
+});
+document.getElementById('top-table').addEventListener('dragover', e => {
+  if(!reorderMode || !dragPlanId) return;
+  const tr = e.target.closest('tr[data-pid]');
+  if(!tr || tr.dataset.pid === dragPlanId) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  clearDropHint();
+  dropHintEl = tr;
+  const rect = tr.getBoundingClientRect();
+  tr.classList.add(e.clientY < rect.top + rect.height / 2 ? 'drop-above' : 'drop-below');
+});
+document.getElementById('top-table').addEventListener('drop', e => {
+  if(!reorderMode || !dragPlanId) return;
+  e.preventDefault();
+  const tr = e.target.closest('tr[data-pid]');
+  clearDropHint();
+  if(!tr || tr.dataset.pid === dragPlanId){ dragPlanId = null; return; }
+  const rect = tr.getBoundingClientRect();
+  const before = e.clientY < rect.top + rect.height / 2;
+  const from = state.plans.findIndex(x => x.id === dragPlanId);
+  let to = state.plans.findIndex(x => x.id === tr.dataset.pid) + (before ? 0 : 1);
+  if(from < to) to--;   // 移除自身后的索引修正
+  const [item] = state.plans.splice(from, 1);
+  state.plans.splice(to, 0, item);
+  dragPlanId = null;
+  renderTop(); renderFill(); save();
+});
+document.getElementById('top-table').addEventListener('dragend', () => {
+  [...document.querySelectorAll('#top-table tr')].forEach(tr => tr.classList.remove('dragging'));
+  clearDropHint();
+  dragPlanId = null;
+});
+// 删除类型 / 方案
 document.getElementById('top-table').addEventListener('click', e => {
-  const mv = e.target.closest('[data-move]');
-  if(mv && !mv.disabled){ movePlan(mv.dataset.move, +mv.dataset.dir); return; }
   const dt = e.target.closest('[data-del-type]');
   if(dt){
     if(!armConfirm(dt, '✕')) return;
@@ -840,9 +877,20 @@ document.getElementById('add-type').addEventListener('click', () => {
   for(const p of state.plans) p.counts[state.types[state.types.length - 1].id] = '';
   renderTop(); renderFill(); save();
 });
+// 排序模式开关：拖动方案行调整上下顺序（输入锁定）
+document.getElementById('btn-reorder').addEventListener('click', e => {
+  reorderMode = !reorderMode;
+  e.currentTarget.classList.toggle('active', reorderMode);
+  renderTop();
+  showTopHint(reorderMode
+    ? '排序模式：按住方案行拖动调整上下顺序，完成后再次点击退出'
+    : '已退出排序模式', reorderMode);
+});
 // 批量固定模式开关（按钮位于每个方案区块，通过 data-pinmode 事件委托切换）
 let pinMode = false;
 let markMode = false;   // 特殊标记模式：每列一个【】标记，重排时优先保留该格内容（不占数量）
+let reorderMode = false;   // 排序模式：拖动方案行调整上下顺序，输入锁定
+let dragPlanId = null, dropHintEl = null;
 
 // 清空（重置当前规划内容，规划名保留）
 document.getElementById('btn-clear').addEventListener('click', e => {
