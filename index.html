@@ -101,10 +101,14 @@
   /* ===== 排序模式：拖动方案行 ===== */
   .reorder-mode tr[data-pid]{cursor:grab;}
   .reorder-mode tr[data-pid].dragging{opacity:.5;}
-  .reorder-mode input.num,.reorder-mode .editable{pointer-events:none;opacity:.55;}
+  .reorder-mode input.num,.reorder-mode .editable,.reorder-mode .type-name{pointer-events:none;opacity:.55;}
+  .reorder-mode th[data-tid]{cursor:grab;}
+  .reorder-mode th[data-tid].dragging{opacity:.5;}
   .reorder-mode tr[data-pid]:hover td{background:rgba(59,130,246,.06);}
   tr.drop-above td{box-shadow:inset 0 3px 0 #3b82f6;}
   tr.drop-below td{box-shadow:inset 0 -3px 0 #3b82f6;}
+  th.drop-left{box-shadow:inset 3px 0 0 #3b82f6;}
+  th.drop-right{box-shadow:inset -3px 0 0 #3b82f6;}
   .fill-name{font-size:15px;font-weight:700;color:#203864;}
   .fill-stat{font-size:12px;color:#6b7280;font-variant-numeric:tabular-nums;}
   .fill-warn{font-size:12px;color:#b91c1c;}
@@ -478,7 +482,7 @@ function renderTop(){
   const table = document.getElementById('top-table');
   let html = '<thead><tr><th style="width:78px">方案</th>';
   for(const t of state.types){
-    html += `<th><div class="th-inner">
+    html += `<th data-tid="${t.id}"${reorderMode ? ' draggable="true"' : ''}><div class="th-inner">
       <span class="type-name" contenteditable="plaintext-only" data-tid="${t.id}">${esc(t.name)}</span>
       <button class="th-del" data-del-type="${t.id}" title="删除该类型">✕</button>
     </div></th>`;
@@ -834,6 +838,51 @@ document.getElementById('top-table').addEventListener('dragend', () => {
   dragPlanId = null;
 });
 // 删除类型 / 方案
+// 排序模式：横向拖动内容类型列调整顺序
+document.getElementById('top-table').addEventListener('dragstart', e => {
+  if(!reorderMode){ e.preventDefault(); return; }
+  const th = e.target.closest('th[data-tid]');
+  if(!th) return;
+  dragTypeId = th.dataset.tid;
+  e.dataTransfer.setData('text/plain', dragTypeId);
+  e.dataTransfer.effectAllowed = 'move';
+  th.classList.add('dragging');
+});
+document.getElementById('top-table').addEventListener('dragover', e => {
+  if(!reorderMode || !dragTypeId) return;
+  const th = e.target.closest('th[data-tid]');
+  if(!th || th.dataset.tid === dragTypeId) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  clearColHint();
+  dropHintTh = th;
+  const rect = th.getBoundingClientRect();
+  th.classList.add(e.clientX < rect.left + rect.width / 2 ? 'drop-left' : 'drop-right');
+});
+document.getElementById('top-table').addEventListener('drop', e => {
+  if(!reorderMode || !dragTypeId) return;
+  e.preventDefault();
+  const th = e.target.closest('th[data-tid]');
+  clearColHint();
+  if(!th || th.dataset.tid === dragTypeId){ dragTypeId = null; return; }
+  const rect = th.getBoundingClientRect();
+  const before = e.clientX < rect.left + rect.width / 2;
+  const from = state.types.findIndex(x => x.id === dragTypeId);
+  let to = state.types.findIndex(x => x.id === th.dataset.tid) + (before ? 0 : 1);
+  if(from < to) to--;   // 移除自身后的索引修正
+  const [item] = state.types.splice(from, 1);
+  state.types.splice(to, 0, item);
+  dragTypeId = null;
+  renderTop(); renderFill(); save();
+});
+document.getElementById('top-table').addEventListener('dragend', e => {
+  if(dragTypeId){
+    [...document.querySelectorAll('#top-table th')].forEach(th => th.classList.remove('dragging'));
+    clearColHint();
+    dragTypeId = null;
+  }
+});
+// 删除类型 / 方案
 document.getElementById('top-table').addEventListener('click', e => {
   const dt = e.target.closest('[data-del-type]');
   if(dt){
@@ -891,6 +940,10 @@ let pinMode = false;
 let markMode = false;   // 特殊标记模式：每列一个【】标记，重排时优先保留该格内容（不占数量）
 let reorderMode = false;   // 排序模式：拖动方案行调整上下顺序，输入锁定
 let dragPlanId = null, dropHintEl = null;
+let dragTypeId = null, dropHintTh = null;
+function clearColHint(){
+  if(dropHintTh){ dropHintTh.classList.remove('drop-left','drop-right'); dropHintTh = null; }
+}
 
 // 清空（重置当前规划内容，规划名保留）
 document.getElementById('btn-clear').addEventListener('click', e => {
