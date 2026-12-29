@@ -97,6 +97,7 @@
   #fill-area.pin-mode .gcell.filled{box-shadow:inset 0 0 0 2px rgba(100,116,139,.55);}
   #fill-area.mark-mode .gcell.filled{box-shadow:inset 0 0 0 2px rgba(217,119,6,.55);}
   .gcell.marked{box-shadow:inset 0 0 0 2px #203864;}
+  .gcell.mid{border-right:2px solid #94a3b8;}   /* 第4/5列之间的粗分隔线 */
 
   /* ===== 排序模式：拖动方案行 ===== */
   .reorder-mode tr[data-pid]{cursor:grab;}
@@ -159,8 +160,8 @@
   <div class="section">
     <div class="sec-title">数量分配</div>
     <div class="ops" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
-      <button class="btn primary" id="add-plan">＋ 添加方案</button>
-      <button class="btn" id="add-type">＋ 添加内容类型</button>
+      <button class="btn" id="add-plan">＋ 添加方案</button>
+      <button class="btn" id="add-type">＋ 添加类型</button>
       <button class="btn" id="btn-reorder">↕ 调整顺序</button>
       <span class="hint"></span>
     </div>
@@ -565,18 +566,19 @@ function renderFill(){
       <div class="grid">`;
     for(let r = 0; r < ROWS; r++){
       for(let c = 0; c < COLS; c++){
+        const mid = c === 3 ? ' mid' : '';   // 第4列与第5列之间的粗分隔线
         const v = p.grid && p.grid[r][c];
         if(v){
           const [bg, fg] = typeColor(v);
           const isPin = p.pins && p.pins[r + '-' + c];
           const isMark = p.marks && p.marks[r + '-' + c];
           const label = isMark ? '【' + esc(typeName(v)) + '】' : esc(typeName(v));
-          html += `<div class="gcell filled${isPin ? ' pinned' : ''}${isMark ? ' marked' : ''}" data-cell="${p.id}|${r}|${c}"
+          html += `<div class="gcell filled${isPin ? ' pinned' : ''}${isMark ? ' marked' : ''}${mid}" data-cell="${p.id}|${r}|${c}"
                     style="background:${isPin ? hexRgba(bg, .3) : bg};color:${fg};"
                     title="${[isPin ? '已固定（手动修改，重排/刷新不变）' : '', isMark ? '特殊标记（每列一个，重排时优先保留该格）' : '', '点击更换内容'].filter(Boolean).join(' · ')}">
                     <span>${label}</span></div>`;
         }else{
-          html += `<div class="gcell empty"></div>`;
+          html += `<div class="gcell empty${mid}"></div>`;
         }
       }
     }
@@ -910,7 +912,7 @@ document.getElementById('add-plan').addEventListener('click', () => {
   let name = '方案' + n;
   const names = state.plans.map(x => x.name);
   while(names.includes(name)) name = '方案' + (++n);   // 名称去重
-  const p = { id: uid(), name, total: '',
+  const p = { id: uid(), name, total: 32,
               counts: Object.fromEntries(state.types.map(t => [t.id, ''])), grid: null };
   fillPlanGrid(p);
   state.plans.push(p);
