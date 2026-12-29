@@ -149,7 +149,6 @@
     <div class="ops" style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
       <button class="btn primary" id="add-plan">＋ 添加方案</button>
       <button class="btn" id="add-type">＋ 添加内容类型</button>
-      <button class="btn" id="btn-pinmode">📌 批量固定</button>
       <span class="hint"></span>
     </div>
     <table id="top-table"></table>
@@ -475,9 +474,9 @@ function renderTop(){
       <button class="th-del" data-del-type="${t.id}" title="删除该类型">✕</button>
     </div></th>`;
   }
-  html += `<th style="width:90px">总数</th>
-           <th style="width:110px">剩余</th>
-           <th style="width:76px">操作</th></tr></thead><tbody>`;
+  html += `<th style="width:92px">总数</th>
+           <th style="width:92px">剩余</th>
+           <th style="width:92px">操作</th></tr></thead><tbody>`;
 
   for(const p of state.plans){
     html += `<tr data-pid="${p.id}"><td>
@@ -542,6 +541,8 @@ function renderFill(){
         ${warns.map(w => `<span class="fill-warn">⚠ ${w}</span>`).join('')}
         <button class="btn mini${markMode ? ' active' : ''}" data-markmode="1"
                 title="特殊标记模式：每列点选一个格子打【】标记，重排时优先保留该格内容（不占用数量）">⚑ 特殊标记</button>
+        <button class="btn mini${pinMode ? ' active' : ''}" data-pinmode="1"
+                title="批量固定模式：点击格子固定其内容（固定 F 就是 F），点击已固定格取消固定">📌 批量固定</button>
         <button class="btn mini refill-btn" data-refill="${p.id}"
                 title="未固定内容重新排布（固定格不动，同类型尽量同行）">↻ 刷新排布</button>
       </div>
@@ -629,6 +630,14 @@ document.getElementById('fill-area').addEventListener('click', e => {
     document.querySelectorAll('[data-markmode]').forEach(b => b.classList.toggle('active', markMode));
     document.getElementById('fill-area').classList.toggle('mark-mode', markMode);
     showTopHint(markMode ? '特殊标记模式：每列点选一个格子打【】标记，再点取消' : '已退出特殊标记模式', markMode);
+    return;
+  }
+  const pinBtn = e.target.closest('[data-pinmode]');
+  if(pinBtn){
+    pinMode = !pinMode;
+    document.querySelectorAll('[data-pinmode]').forEach(b => b.classList.toggle('active', pinMode));
+    document.getElementById('fill-area').classList.toggle('pin-mode', pinMode);
+    showTopHint(pinMode ? '批量固定模式：点击格子=固定其内容，点击已固定格=取消固定' : '已退出批量固定模式', pinMode);
     return;
   }
   const cellEl = e.target.closest('.gcell.filled');
@@ -808,21 +817,9 @@ document.getElementById('add-type').addEventListener('click', () => {
   for(const p of state.plans) p.counts[state.types[state.types.length - 1].id] = '';
   renderTop(); renderFill(); save();
 });
-// 批量固定模式开关
+// 批量固定模式开关（按钮位于每个方案区块，通过 data-pinmode 事件委托切换）
 let pinMode = false;
 let markMode = false;   // 特殊标记模式：每列一个【】标记，重排时优先保留该格内容（不占数量）
-document.getElementById('btn-pinmode').addEventListener('click', e => {
-  pinMode = !pinMode;
-  e.currentTarget.classList.toggle('active', pinMode);
-  document.getElementById('fill-area').classList.toggle('pin-mode', pinMode);
-  document.getElementById('top-hint').textContent = pinMode
-    ? '批量固定模式：点击格子=固定，点击已固定格=取消固定'
-    : HINT_DEFAULT;
-  const fh = document.getElementById('fill-hint');
-  if(fh){ fh.textContent = pinMode
-    ? '批量固定模式：点击格子=固定，点击已固定格=取消固定'
-    : HINT_DEFAULT; }
-});
 
 // 清空（重置当前规划内容，规划名保留）
 document.getElementById('btn-clear').addEventListener('click', e => {
